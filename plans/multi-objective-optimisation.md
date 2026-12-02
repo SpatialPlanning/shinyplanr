@@ -661,11 +661,26 @@ makes the setup legible.
   pre-check of feasibility; rejected for now (needs an extra solve per problem;
   the existing prioritizr "Can't find a solution" error already surfaces).
 
+- **D38 — Summary formatting and linked priority dropdowns (user follow-up,
+  after Step 3c):** (a) the per-problem summary is now two `div`s with bold
+  "Objective:" and "Cost:" labels (`htmlOutput`/`renderUI` instead of
+  `textOutput`; a deliberate small exception to the renderUI rule, read-only
+  with no inputs); (b) dropdown label is "Set Priority (1 = solved first)";
+  (c) the priority dropdowns are linked: choosing a value for one problem
+  gives the problem that held that value the priority just given up (a swap),
+  so the priorities stay a permutation of 1..N and the Run-time alert (D32)
+  is only a safety net. Implemented N-agnostically by the pure helper
+  `fswap_moo_priorities(priorities, changed, new_value)` plus one observer per
+  problem in `fsetup_moo_problem_observers()` using a `priority_model`
+  reactiveVal; the dropdowns updated by a swap fire their own observers but
+  find the model already equal, so the chain ends.
+
 **Trade-offs / weaknesses (state in docs):**
 - Reordering priority does NOT make a hard-constraint conflict feasible (shown by
   the simulation: both orders failed). It only changes which objective is
   protected and which solution is returned.
-- A dropdown per problem permits transient duplicates; validated at Run only.
+- Dropdowns are linked by swapping (D38), so duplicates cannot normally
+  occur; the Run-time validation (D32) remains as a safety net.
 - Tolerance semantics shift with priority: "tolerance k" belongs to whichever
   problem is currently k-th, so labels are by position, not problem number.
 

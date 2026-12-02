@@ -745,6 +745,42 @@ fsetup_objective_option_observers <- function(
 }
 
 
+#' Swap priorities when one problem's priority dropdown is changed
+#'
+#' Keeps the priorities a permutation of \code{1..N}: when problem
+#' \code{changed} is given \code{new_value}, the problem that currently holds
+#' \code{new_value} takes the priority that \code{changed} just gave up. Works
+#' for any N (2 or 3). Invalid or out-of-range values leave the priorities
+#' unchanged.
+#'
+#' @param priorities Integer vector of length N. Current priority of each
+#'   problem (1 = solved first).
+#' @param changed Integer. Index of the problem whose dropdown was changed.
+#' @param new_value The newly selected priority (coerced to integer).
+#'
+#' @return Integer vector of length N with the updated priorities.
+#'
+#' @noRd
+#'
+fswap_moo_priorities <- function(priorities, changed, new_value) {
+  new_value <- suppressWarnings(as.integer(new_value))
+  if (
+    length(new_value) != 1 ||
+      is.na(new_value) ||
+      !new_value %in% seq_along(priorities)
+  ) {
+    return(priorities)
+  }
+  # The problem that held new_value takes the priority `changed` gave up
+  other <- setdiff(which(priorities == new_value), changed)
+  if (length(other) == 1) {
+    priorities[other] <- priorities[changed]
+  }
+  priorities[changed] <- new_value
+  priorities
+}
+
+
 #' Set up all per-problem observers for the multi-objective Scenario sidebar
 #'
 #' For each problem \code{1..N} registers the same observers the
@@ -752,7 +788,9 @@ fsetup_objective_option_observers <- function(
 #' per-tab "Reset All Features" button, the category target-lock observers,
 #' the silent / bioregion lock observers, and the climate-smart and objective
 #' show/hide observers. Also registers the lock-in / lock-out mutual
-#' exclusion observers ONCE for the shared constraints (unsuffixed ids).
+#' exclusion observers ONCE for the shared constraints (unsuffixed ids), and
+#' the observers that link the priority dropdowns (see
+#' \code{fswap_moo_priorities()}).
 #'
 #' Prefixes come from \code{fmoo_sidebar_vars()}, the same helper used by
 #' the UI builder, so ids cannot drift. No-op unless
@@ -793,6 +831,35 @@ fsetup_moo_problem_observers <- function(
     li_prefix = "checkLI_",
     lo_prefix = "checkLO_"
   )
+
+  # Linked priority dropdowns: changing one swaps with the problem that held
+  # the chosen value, so the priorities stay a permutation of 1..N for any N.
+  # `priority_model` is the last known permutation. The dropdowns that the swap
+  # updates then fire their own observers, but their new value already equals
+  # the model, so the swap is a no-op and the chain ends.
+  priority_model <- shiny::reactiveVal(seq_len(N))
+  purrr::walk(seq_len(N), function(i) {
+    shiny::observeEvent(
+      input[[paste0("moo_priority", i)]],
+      {
+        before <- priority_model()
+        after <- fswap_moo_priorities(
+          before,
+          changed = i,
+          new_value = input[[paste0("moo_priority", i)]]
+        )
+        priority_model(after)
+        purrr::walk(which(after != before & seq_len(N) != i), function(j) {
+          shiny::updateSelectInput(
+            session,
+            paste0("moo_priority", j),
+            selected = after[j]
+          )
+        })
+      },
+      ignoreInit = TRUE
+    )
+  })
 
   # Silent / bioregion: one global toggle syncs all category sliders of that
   # type when any one is moved (same behaviour as the single-problem sidebar).

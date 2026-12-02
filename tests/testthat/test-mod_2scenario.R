@@ -380,25 +380,103 @@ test_that("mod_2scenario_ui() renders a summary and a priority dropdown per prob
   }
 })
 
-test_that("fmoo_problem_summary() labels the objective and cost layer", {
+test_that("mod_2scenario_ui() labels the priority dropdowns 'Set Priority'", {
+  html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(3)))
+  expect_equal(count_matches("Set Priority", html), 3L)
+})
+
+test_that("fmoo_problem_summary() shows bold Objective and Cost labels on their own lines", {
   dict <- data.frame(
     nameVariable = c("cost_area", "cost_other"),
     nameCommon = c("Area cost", "Other cost")
   )
-  expect_equal(
-    fmoo_problem_summary("min_set", 30, "cost_area", dict),
-    "Objective: Minimum set; cost: Area cost"
+  # The tags are pretty-printed over several lines, so collapse whitespace
+  as_html <- function(x) {
+    gsub("\\s+", " ", paste(as.character(x), collapse = " "))
+  }
+
+  html <- as_html(fmoo_problem_summary("min_set", 30, "cost_area", dict))
+  expect_match(html, "<strong>Objective:</strong> Minimum set", fixed = TRUE)
+  expect_match(html, "<strong>Cost:</strong> Area cost", fixed = TRUE)
+  # Each label is in its own div
+  expect_equal(count_matches("<div>", html), 2L)
+
+  html <- as_html(fmoo_problem_summary("min_shortfall", 30, "cost_other", dict))
+  expect_match(
+    html,
+    "<strong>Objective:</strong> Minimum shortfall (budget 30%)",
+    fixed = TRUE
   )
-  expect_equal(
-    fmoo_problem_summary("min_shortfall", 30, "cost_other", dict),
-    "Objective: Minimum shortfall (budget 30%); cost: Other cost"
-  )
+  expect_match(html, "<strong>Cost:</strong> Other cost", fixed = TRUE)
+
   # Unknown cost falls back to the raw id; missing inputs are tolerated
-  expect_match(fmoo_problem_summary("min_set", NULL, "zzz", dict), "cost: zzz")
-  expect_equal(
-    fmoo_problem_summary(NULL, NULL, NULL, dict),
-    "Objective: Minimum set"
+  expect_match(
+    as_html(fmoo_problem_summary("min_set", NULL, "zzz", dict)),
+    "<strong>Cost:</strong> zzz",
+    fixed = TRUE
   )
+  html <- as_html(fmoo_problem_summary(NULL, NULL, NULL, dict))
+  expect_match(html, "Minimum set", fixed = TRUE)
+  expect_false(grepl("Cost:", html, fixed = TRUE))
+})
+
+test_that("fswap_moo_priorities() keeps priorities a permutation for 2 and 3 problems", {
+  swap <- fswap_moo_priorities
+  # N = 2: setting problem 2 to 1 sends problem 1 to 2 (and vice versa)
+  expect_equal(swap(c(1L, 2L), 2, 1), c(2L, 1L))
+  expect_equal(swap(c(1L, 2L), 1, 2), c(2L, 1L))
+  # N = 3: the holder of the chosen value takes the value given up
+  expect_equal(swap(c(1L, 2L, 3L), 3, 1), c(3L, 2L, 1L))
+  expect_equal(swap(c(1L, 2L, 3L), 1, 3), c(3L, 2L, 1L))
+  expect_equal(swap(c(2L, 3L, 1L), 1, 1), c(1L, 3L, 2L))
+  # Selecting the current value, NA or an out-of-range value changes nothing
+  expect_equal(swap(c(1L, 2L, 3L), 2, 2), c(1L, 2L, 3L))
+  expect_equal(swap(c(1L, 2L, 3L), 2, NA), c(1L, 2L, 3L))
+  expect_equal(swap(c(1L, 2L), 1, 3), c(1L, 2L))
+  # Strings from selectInput are accepted; result is always a permutation
+  expect_setequal(swap(c(3L, 1L, 2L), 2, "3"), 1:3)
+})
+
+test_that("mod_2scenario_server() under MOO links the priority dropdowns (N = 2 and 3)", {
+  for (n in c(2, 3)) {
+    cfg_moo <- make_moo_cfg(n, include_climateChange = FALSE)
+    updates <- list()
+    local_mocked_bindings(
+      updateSelectInput = function(session, inputId, ..., selected = NULL) {
+        updates[[inputId]] <<- selected
+        invisible(NULL)
+      },
+      .package = "shiny"
+    )
+
+    testServer(
+      mod_2scenario_server,
+      args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+      {
+        # Problem n is set to priority 1: the problem holding 1 (problem 1)
+        # takes the priority problem n gave up (n); others are untouched.
+        do.call(
+          session$setInputs,
+          c(
+            list(tabs = "1"),
+            stats::setNames(
+              as.list(as.character(seq_len(n))),
+              paste0("moo_priority", seq_len(n))
+            )
+          )
+        )
+        do.call(
+          session$setInputs,
+          stats::setNames(list("1"), paste0("moo_priority", n))
+        )
+      }
+    )
+
+    expect_equal(as.integer(updates[["moo_priority1"]]), n)
+    if (n == 3) {
+      expect_null(updates[["moo_priority2"]])
+    }
+  }
 })
 
 test_that("mod_2scenario_ui() tolerance inputs default to 0.05 when moo_default_rel_tol is absent", {

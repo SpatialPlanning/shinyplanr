@@ -538,12 +538,13 @@ constraints of all problems for each analysis). They are only shown when
 `include_lockedArea = TRUE`.
 
 **Priority and tolerance.** The "MOO Settings" tab lists each problem with a
-one-line summary of its objective function (and budget) and cost layer,
-followed by a "Priority" dropdown. Priority 1 is solved first (highest
-priority) and priority N is solved last (lowest priority). By default the
-priorities follow the tab order, so Problem 1 has priority 1. Each problem
-needs a unique priority from 1 to N; otherwise the analysis is not run and an
-alert asks the user to fix them. The tab also has one tolerance input for each
+short summary of its objective function (and budget) and cost layer, followed
+by a "Set Priority" dropdown. Priority 1 is solved first (highest priority)
+and priority N is solved last (lowest priority). By default the priorities
+follow the tab order, so Problem 1 has priority 1. The dropdowns are linked
+(with 2 or 3 problems): choosing a priority for one problem gives the problem
+that held it the priority just given up, so each problem always has a unique
+priority from 1 to N. The tab also has one tolerance input for each
 problem except the last, between 0 and 1. Tolerances are indexed by priority
 position, not problem number: "Tolerance after solving the priority 1
 problem" applies to whichever problem currently has priority 1. A tolerance

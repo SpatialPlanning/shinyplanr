@@ -412,8 +412,10 @@ The `moo_*` options are only read when `include_moo = TRUE`.
 - **Shared constraints:** lock-in and lock-out areas are set once, in the
   "MOO Settings" tab, and apply to every problem.
 - **Priority:** the "MOO Settings" tab shows each problem's objective and cost
-  layer with a "Priority" dropdown (1 = solved first). The default is tab
-  order. Priorities must be unique, from 1 to N.
+  layer with a "Set Priority" dropdown (1 = solved first). The default is tab
+  order. The dropdowns are linked, so priorities are always unique, from 1 to
+  N: choosing a priority for one problem swaps it with the problem that held
+  it.
 - **Tolerance:** one tolerance input (0-1) for each problem except the last,
   indexed by priority position ("after solving the priority k problem"). A
   tolerance of 0.05 allows that problem's objective to be up to 5% worse than

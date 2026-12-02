@@ -780,11 +780,12 @@ fmoo_problem_tab_ui <- function(id, Dict, options, problem_index) {
 }
 
 
-#' One-line summary of a problem's objective and cost layer
+#' Summary of a problem's objective and cost layer
 #'
 #' Shown at the top of the MOO Settings tab so the user can see each problem's
-#' set-up next to its priority. Pure function (no reactive context) so it can
-#' be unit tested.
+#' set-up next to its priority. The "Objective" and "Cost" labels are bold and
+#' each is on its own line. Pure function (no reactive context) so it can be
+#' unit tested. Text comes from inputs/Dict and is HTML-escaped.
 #'
 #' @param obj_func Character. \code{"min_set"} or \code{"min_shortfall"}
 #'   (\code{NULL} is treated as \code{"min_set"}).
@@ -793,7 +794,7 @@ fmoo_problem_tab_ui <- function(id, Dict, options, problem_index) {
 #' @param cost_id Character. Cost column name (\code{nameVariable} in Dict).
 #' @param Dict Data frame. Feature dictionary, used for the cost label.
 #'
-#' @return A single character string.
+#' @return A \code{shiny::tagList} with one \code{div} per line.
 #'
 #' @noRd
 #'
@@ -817,10 +818,11 @@ fmoo_problem_summary <- function(obj_func, budget, cost_id, Dict) {
     cost_txt <- if (length(cost_txt) == 0) cost_id else cost_txt[[1]]
   }
 
-  paste0(
-    "Objective: ",
-    obj_txt,
-    if (!is.null(cost_txt)) paste0("; cost: ", cost_txt)
+  shiny::tagList(
+    shiny::div(shiny::strong("Objective:"), " ", obj_txt),
+    if (!is.null(cost_txt)) {
+      shiny::div(shiny::strong("Cost:"), " ", cost_txt)
+    }
   )
 }
 
@@ -831,8 +833,8 @@ fmoo_problem_summary <- function(obj_func, budget, cost_id, Dict) {
 #' \itemize{
 #'   \item the approach dropdown (\code{moo_approach}; currently only
 #'     "Hierarchical"), initial value \code{options$moo_approach};
-#'   \item one block per problem: a live summary of its objective and cost
-#'     layer (\code{textOutput} \code{moo_summary<i>}, filled by the server)
+#' \item one block per problem: a live summary of its objective and cost
+#' layer (\code{htmlOutput} \code{moo_summary<i>}, filled by the server)
 #'     and its priority dropdown (\code{moo_priority<i>}, choices 1..N, 1 =
 #'     solved first, default \code{i} = tab order);
 #'   \item N - 1 tolerance inputs (\code{moo_rel_tol<k>}, k = 1..N-1), indexed
@@ -901,11 +903,10 @@ fmoo_settings_tab_ui <- function(id, Dict, options, N) {
       \(i) {
         shiny::div(
           shiny::strong(paste0("Problem ", i)),
-          shiny::br(),
-          shiny::textOutput(ns(paste0("moo_summary", i)), inline = TRUE),
+          shiny::htmlOutput(ns(paste0("moo_summary", i))),
           shiny::selectInput(
             inputId = ns(paste0("moo_priority", i)),
-            label = "Priority (1 = solved first)",
+            label = "Set Priority (1 = solved first)",
             choices = seq_len(N),
             selected = i,
             width = "50%"

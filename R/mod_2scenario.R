@@ -575,7 +575,9 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
 
       # Live one-line summary of each problem's objective and cost layer
       purrr::walk(seq_len(moo_n), \(i) {
-        output[[paste0("moo_summary", i)]] <- shiny::renderText({
+        # renderUI is a deliberate, small exception to the "avoid renderUI"
+        # rule: a two-line read-only summary with bold labels (no inputs).
+        output[[paste0("moo_summary", i)]] <- shiny::renderUI({
           fmoo_problem_summary(
             obj_func = input[[paste0("obj_func", i)]],
             budget = input[[paste0("budget", i)]],
