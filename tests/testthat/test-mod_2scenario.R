@@ -195,6 +195,180 @@ test_that("mod_2scenario_ui() numbers the objective section after Constraints (a
 })
 
 # ---------------------------------------------------------------------------
+# Multi-objective (include_moo) UI
+# ---------------------------------------------------------------------------
+
+# A Dict with every row type the MOO tabs render: Feature, SilentFeature,
+# Bioregion, Cost, Climate, LockIn and LockOut.
+make_moo_dict <- function() {
+  row <- function(nameCommon, nameVariable, category, categoryID, type) {
+    data.frame(
+      nameCommon = nameCommon,
+      nameVariable = nameVariable,
+      category = category,
+      categoryID = categoryID,
+      type = type,
+      targetInitial = 30,
+      targetMin = 0,
+      targetMax = 85,
+      includeApp = TRUE,
+      includeJust = TRUE,
+      units = "",
+      justification = ".",
+      stringsAsFactors = FALSE
+    )
+  }
+  rbind(
+    row("Feature A", "feature_A", "Habitat", "Hab", "Feature"),
+    row("Feature B", "feature_B", "Habitat", "Hab", "Feature"),
+    row("Silent 1", "silent_1", "Sea", "Sea", "SilentFeature"),
+    row("Bio 1", "bio_1", "Bioreg", "Bioreg", "Bioregion"),
+    row("Area cost", "cost_area", "Cost", "Cost", "Cost"),
+    row("SST trend", "sst", "Climate", "Climate", "Climate"),
+    row("MPAs", "mpas", "Protected", "Prot", "LockIn"),
+    row("MPAs", "mpas", "Protected", "Prot", "LockOut")
+  )
+}
+
+make_moo_cfg <- function(n = 2, ...) {
+  cfg_moo <- cfg
+  cfg_moo$Dict <- make_moo_dict()
+  defaults <- list(
+    include_moo = TRUE,
+    moo_n_problems = n,
+    include_climateChange = TRUE,
+    include_lockedArea = TRUE
+  )
+  # Caller overrides win over the defaults.
+  cfg_moo$options <- modifyList(cfg$options, modifyList(defaults, list(...)))
+  cfg_moo
+}
+
+# shiny generates random tabsetPanel ids on every call; strip them so two
+# renders of the same UI can be compared.
+strip_tab_ids <- function(html) {
+  html <- gsub("tab-[0-9]+-[0-9]+", "tab-X", html)
+  gsub('data-tabsetid="[0-9]+"', 'data-tabsetid="X"', html)
+}
+
+count_matches <- function(pattern, x) {
+  lengths(regmatches(x, gregexpr(pattern, x, fixed = TRUE)))
+}
+
+test_that("mod_2scenario_ui() renders one suffixed tab per problem plus MOO Settings", {
+  for (n in c(2, 3)) {
+    html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(n)))
+
+    expect_match(html, "m-moo_tabs", fixed = TRUE)
+    expect_match(html, "MOO Settings", fixed = TRUE)
+    for (i in seq_len(n)) {
+      expect_match(html, paste0("Problem ", i), fixed = TRUE)
+      # Per-problem inputs, all suffixed with the problem index.
+      for (stem in c(
+        "costid",
+        "climateid",
+        "obj_func",
+        "budget",
+        "resetSlider"
+      )) {
+        expect_match(html, paste0('id="m-', stem, i, '"'), fixed = TRUE)
+      }
+      expect_match(html, paste0("m-sli", i, "_feature_A"), fixed = TRUE)
+      expect_match(html, paste0("m-silent_sli", i, "_Sea"), fixed = TRUE)
+      expect_match(html, paste0("m-bioregion_sli", i, "_Bioreg"), fixed = TRUE)
+      expect_match(html, paste0("m-lock", i, "_Hab"), fixed = TRUE)
+      expect_match(html, paste0("m-lock_silent", i), fixed = TRUE)
+      expect_match(html, paste0("m-lock_bioregion", i), fixed = TRUE)
+    }
+    # No problem N+1.
+    expect_false(grepl(paste0("Problem ", n + 1), html, fixed = TRUE))
+    # Unsuffixed single-problem inputs are not rendered.
+    expect_false(grepl('id="m-costid"', html, fixed = TRUE))
+    expect_false(grepl('id="m-resetSlider"', html, fixed = TRUE))
+  }
+})
+
+test_that("mod_2scenario_ui() renders shared constraints once with unsuffixed ids under MOO", {
+  html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(3)))
+
+  expect_equal(count_matches('id="m-checkLI_mpas"', html), 1L)
+  expect_equal(count_matches('id="m-checkLO_mpas"', html), 1L)
+  expect_false(grepl("check1LI_", html, fixed = TRUE))
+  # Each problem tab points users at the MOO Settings tab for constraints.
+  expect_equal(count_matches("set in the MOO Settings tab", html), 3L)
+})
+
+test_that("mod_2scenario_ui() always renders per-problem objective controls under MOO, independent of visible_objectiveOptions", {
+  html <- as.character(mod_2scenario_ui(
+    id = "m",
+    cfg = make_moo_cfg(2, visible_objectiveOptions = FALSE)
+  ))
+  expect_match(html, 'id="m-obj_func1"', fixed = TRUE)
+  expect_match(html, 'id="m-obj_func2"', fixed = TRUE)
+  expect_match(html, "objectiveBudgetPanel1", fixed = TRUE)
+  expect_false(grepl("switchMinShortfall", html, fixed = TRUE))
+})
+
+test_that("mod_2scenario_ui() numbers the MOO problem-tab objective section without gaps", {
+  with_climate <- as.character(mod_2scenario_ui(
+    id = "m",
+    cfg = make_moo_cfg(2, include_climateChange = TRUE)
+  ))
+  without_climate <- as.character(mod_2scenario_ui(
+    id = "m",
+    cfg = make_moo_cfg(2, include_climateChange = FALSE)
+  ))
+  expect_match(with_climate, ">4. Objective Function<", fixed = TRUE)
+  expect_false(grepl(">3. Climate-smart<", without_climate, fixed = TRUE))
+  expect_match(without_climate, ">3. Objective Function<", fixed = TRUE)
+})
+
+test_that("mod_2scenario_ui() omits optional MOO sections that are not configured", {
+  cfg_moo <- make_moo_cfg(2, include_lockedArea = FALSE)
+  cfg_moo$Dict <- cfg_moo$Dict[
+    !cfg_moo$Dict$type %in% c("SilentFeature", "Bioregion"),
+  ]
+  html <- as.character(mod_2scenario_ui(id = "m", cfg = cfg_moo))
+
+  expect_false(grepl("Grouped Features", html, fixed = TRUE))
+  expect_false(grepl("lock_silent", html, fixed = TRUE))
+  expect_false(grepl("lock_bioregion", html, fixed = TRUE))
+  expect_false(grepl("checkLI_", html, fixed = TRUE))
+  expect_false(grepl("set in the MOO Settings tab", html, fixed = TRUE))
+})
+
+test_that("mod_2scenario_ui() keeps a single Run Analysis button under MOO", {
+  html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(2)))
+  expect_equal(count_matches('id="m-analyse"', html), 1L)
+})
+
+test_that("mod_2scenario_ui() errors clearly for invalid moo_n_problems", {
+  for (bad in list(1, 4, 2.5, NULL, "2", NA_real_)) {
+    cfg_bad <- make_moo_cfg(2)
+    cfg_bad$options["moo_n_problems"] <- list(bad)
+    expect_error(
+      mod_2scenario_ui(id = "m", cfg = cfg_bad),
+      regexp = "moo_n_problems"
+    )
+  }
+})
+
+test_that("mod_2scenario_ui() is unchanged when include_moo is absent or FALSE", {
+  baseline <- strip_tab_ids(as.character(mod_2scenario_ui(id = "m", cfg = cfg)))
+
+  cfg_false <- cfg
+  cfg_false$options$include_moo <- FALSE
+  cfg_false$options$moo_n_problems <- 3 # ignored when include_moo is FALSE
+  expect_identical(
+    strip_tab_ids(as.character(mod_2scenario_ui(id = "m", cfg = cfg_false))),
+    baseline
+  )
+
+  expect_false(grepl("moo_tabs", baseline, fixed = TRUE))
+  expect_match(baseline, 'id="m-costid"', fixed = TRUE)
+})
+
+# ---------------------------------------------------------------------------
 # Server tests
 # ---------------------------------------------------------------------------
 
@@ -230,6 +404,63 @@ test_that("mod_2scenario_server() registers dlReport as a download handler", {
         any(grepl("dlReport", registered)),
         info = paste("Registered outputs:", paste(registered, collapse = ", "))
       )
+    }
+  )
+})
+
+# ---------------------------------------------------------------------------
+# Multi-objective (include_moo) server
+# ---------------------------------------------------------------------------
+
+test_that("mod_2scenario_server() under MOO reads targets from the active (last) problem's sliders", {
+  cfg_moo <- make_moo_cfg(2, include_climateChange = FALSE)
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      # Problem 1 and problem 2 have different targets; active_id is the last
+      # problem ("2"), so only sli2_* should drive targetData().
+      session$setInputs(
+        tabs = "1",
+        costid1 = "cost_area",
+        costid2 = "cost_area",
+        climateid1 = "NA",
+        climateid2 = "NA",
+        sli1_feature_A = 10,
+        sli1_feature_B = 10,
+        sli2_feature_A = 55,
+        sli2_feature_B = 65,
+        silent_sli2_Sea = 25,
+        bioregion_sli2_Bioreg = 25
+      )
+      targets <- targetData()
+      expect_equal(
+        targets$target[targets$feature == "feature_A"],
+        0.55
+      )
+      expect_equal(
+        targets$target[targets$feature == "feature_B"],
+        0.65
+      )
+    }
+  )
+})
+
+test_that("mod_2scenario_server() without MOO still reads the unsuffixed sli_ sliders", {
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(
+        tabs = "1",
+        costid = "cost_area",
+        climateid = "NA",
+        sli_feature_A = 35,
+        sli_feature_B = 45
+      )
+      targets <- targetData()
+      expect_equal(targets$target[targets$feature == "feature_A"], 0.35)
     }
   )
 })

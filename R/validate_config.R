@@ -992,6 +992,41 @@ validate_shinyplanr_data <- function(config_list, strict = TRUE) {
   }
 
   # -------------------------------------------------------------------------
+  # 8e. Multi-objective optimisation options (only when include_moo is TRUE)
+  # -------------------------------------------------------------------------
+  if (isTRUE(opts[["include_moo"]])) {
+    n_moo <- opts[["moo_n_problems"]]
+    .check(
+      "moo_n_problems_valid",
+      is.numeric(n_moo) &&
+        length(n_moo) == 1 &&
+        !is.na(n_moo) &&
+        n_moo == round(n_moo) &&
+        n_moo >= 2 &&
+        n_moo <= 3,
+      paste0(
+        "options$include_moo is TRUE but options$moo_n_problems must be a ",
+        "single whole number, 2 or 3 (the maximum number of problems is 3)."
+      )
+    )
+
+    moo_tl <- opts[["moo_time_limit"]]
+    .check(
+      "moo_time_limit_valid",
+      is.null(moo_tl) ||
+        (is.numeric(moo_tl) &&
+          length(moo_tl) == 1 &&
+          !is.na(moo_tl) &&
+          moo_tl == round(moo_tl) &&
+          moo_tl >= 1),
+      paste0(
+        "options$moo_time_limit must be NULL (no limit) or a single positive ",
+        "whole number of seconds."
+      )
+    )
+  }
+
+  # -------------------------------------------------------------------------
   # 9. All tx_* text fields are character strings
   # -------------------------------------------------------------------------
   tx_text_fields <- c(

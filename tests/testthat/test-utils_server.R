@@ -471,3 +471,46 @@ test_that("fsetup_category_lock_observers() guard: others-set is correct per cat
   others_C <- setdiff(reef$id_in, "sli_feature_C")
   expect_length(others_C, 0L)
 })
+
+# ---------------------------------------------------------------------------
+# fsetup_objective_option_observers(force =) and fsetup_moo_problem_observers()
+# ---------------------------------------------------------------------------
+
+test_that("fsetup_objective_option_observers() is a no-op unless visible_objectiveOptions or force", {
+  testServer(
+    shiny::shinyApp(shiny::fluidPage(), function(input, output, session) {}),
+    {
+      expect_null(
+        shinyplanr:::fsetup_objective_option_observers(
+          list(obj_func = "min_set"),
+          input
+        )
+      )
+      expect_null(
+        shinyplanr:::fsetup_objective_option_observers(
+          list(obj_func = "min_set"),
+          input,
+          suffix = "1",
+          force = TRUE
+        )
+      )
+    }
+  )
+})
+
+test_that("fsetup_moo_problem_observers() is a no-op when include_moo is not TRUE", {
+  testServer(
+    shiny::shinyApp(shiny::fluidPage(), function(input, output, session) {}),
+    {
+      expect_null(
+        shinyplanr:::fsetup_moo_problem_observers(
+          options = list(include_moo = FALSE),
+          input = input,
+          session = session,
+          Dict = data.frame(),
+          N = 2
+        )
+      )
+    }
+  )
+})

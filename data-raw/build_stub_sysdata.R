@@ -113,6 +113,8 @@ options <- list(
   include_lockedArea = FALSE,
   obj_func = "min_set",
   visible_objectiveOptions = FALSE,
+  include_moo = FALSE,
+  moo_n_problems = 2,
   cCRS = "ESRI:54009"
 )
 

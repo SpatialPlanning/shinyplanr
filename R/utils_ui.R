@@ -583,3 +583,260 @@ fobjective_options_ui <- function(id, options, suffix = "") {
     )
   )
 }
+
+
+#' Build the per-problem sidebar metadata for one MOO problem
+#'
+#' Single source of truth for the slider metadata of problem \code{i} in the
+#' multi-objective (MOO) Scenario sidebar. It is called by BOTH the UI
+#' builder (\code{fmoo_problem_tab_ui()}) and the server observers
+#' (\code{fsetup_moo_problem_observers()}) so the input-id prefixes cannot
+#' drift apart. This matters because \code{fget_targets_expanded()} derives
+#' the silent / bioregion prefixes from the base prefix (\code{"sli<i>_"}) and
+#' would silently read zeros if they were inconsistent.
+#'
+#' Computed on the fly from \code{Dict} (rather than pre-baked into the
+#' deployment config), so MOO needs no config schema change. Constraints
+#' (lock-in / lock-out) are shared by all problems and are NOT part of this
+#' list.
+#'
+#' @param id Character. Shiny module namespace ID (raw module id string).
+#' @param Dict Data frame. Feature dictionary (see \code{fcreate_vars()}).
+#' @param i Integer or character. Problem index (1..N).
+#'
+#' @return A named list: \code{slider_vars}, \code{slider_varsSilent},
+#'   \code{slider_varsBioR} (data frames from \code{fcreate_vars()}), plus the
+#'   character prefixes \code{lock_prefix} (category lock toggles),
+#'   \code{lock_silent_id} and \code{lock_bioregion_id}.
+#'
+#' @noRd
+#'
+fmoo_sidebar_vars <- function(id, Dict, i) {
+  list(
+    slider_vars = fcreate_vars(
+      id,
+      Dict,
+      paste0("sli", i, "_"),
+      categoryOut = TRUE,
+      byCategory = FALSE
+    ),
+    slider_varsSilent = fcreate_vars(
+      id,
+      Dict,
+      paste0("silent_sli", i, "_"),
+      categoryOut = TRUE,
+      byCategory = TRUE,
+      dataType = "SilentFeature"
+    ),
+    slider_varsBioR = fcreate_vars(
+      id,
+      Dict,
+      paste0("bioregion_sli", i, "_"),
+      categoryOut = TRUE,
+      byCategory = TRUE,
+      dataType = "Bioregion"
+    ),
+    lock_prefix = paste0("lock", i, "_"),
+    lock_silent_id = paste0("lock_silent", i),
+    lock_bioregion_id = paste0("lock_bioregion", i)
+  )
+}
+
+
+#' Build the sidebar tab for one problem in the multi-objective UI
+#'
+#' Assembles the existing building blocks into one \code{tabPanel} holding
+#' everything that is per-problem: reset button, feature targets (plus silent
+#' / bioregion sections when \code{Dict} has them), cost layer, optional
+#' climate-smart settings and the objective function. Constraints are shared
+#' by all problems and live in the "MOO Settings" tab (see
+#' \code{fmoo_settings_tab_ui()}), so only an explanatory note appears here.
+#'
+#' The silent / bioregion / climate sections are rendered at build time from
+#' \code{Dict} and \code{options} (no \code{shinyjs} show/hide), so this tab
+#' does not depend on \code{fapply_ui_switches()}. The objective controls are
+#' ALWAYS rendered (independent of \code{options$visible_objectiveOptions}),
+#' since per-problem objectives are the point of MOO.
+#'
+#' @param id Character. Shiny module namespace ID (raw module id string).
+#' @param Dict Data frame. Feature dictionary.
+#' @param options List. App options (from the deployment config).
+#' @param problem_index Integer. Problem index (1..N); used as the input-id
+#'   suffix.
+#'
+#' @return A \code{shiny::tabPanel}.
+#'
+#' @noRd
+#'
+fmoo_problem_tab_ui <- function(id, Dict, options, problem_index) {
+  i <- as.character(problem_index)
+  vars <- fmoo_sidebar_vars(id, Dict, i)
+  ns <- shiny::NS(id)
+
+  n_silent <- nrow(vars$slider_varsSilent)
+  n_bioregion <- nrow(vars$slider_varsBioR)
+  n_cats <- length(unique(vars$slider_vars$category))
+  n_silent_cats <- length(unique(vars$slider_varsSilent$category))
+
+  # Section numbers follow the preceding sections with no gaps:
+  # 1 targets, 2 cost, [3 climate], then objective.
+  climate_on <- isTRUE(options$include_climateChange)
+  obj_num <- if (climate_on) 4 else 3
+
+  shiny::tabPanel(
+    title = paste("Problem", i),
+    value = paste0("moo_problem", i),
+    shiny::h2("1. Select Feature Targets"),
+    shiny::actionButton(
+      ns(paste0("resetSlider", i)),
+      "Reset All Features",
+      width = "100%",
+      class = "btn btn-outline-primary",
+      style = "display: block; margin-left: auto; margin-right: auto; padding:4px; font-size:120%"
+    ),
+    shiny::hr(style = "border-top: 1px solid #000000;"),
+    fcustom_sliderCategory(
+      vars$slider_vars,
+      labelNum = 1,
+      byCategory = FALSE,
+      lock_prefix = vars$lock_prefix
+    ),
+    if (n_silent > 0) {
+      shiny::div(
+        shiny::h3(paste0("1.", n_cats + 1, " Grouped Features")),
+        shinyWidgets::materialSwitch(
+          inputId = ns(vars$lock_silent_id),
+          label = "Lock targets",
+          value = FALSE,
+          status = "primary"
+        ),
+        fcustom_sliderCategory(
+          vars$slider_varsSilent,
+          labelNum = 1,
+          byCategory = TRUE
+        )
+      )
+    },
+    if (n_bioregion > 0) {
+      shiny::div(
+        shiny::h3(paste0("1.", n_cats + n_silent_cats + 1, " Bioregions")),
+        shinyWidgets::materialSwitch(
+          inputId = ns(vars$lock_bioregion_id),
+          label = "Lock targets",
+          value = FALSE,
+          status = "primary"
+        ),
+        fcustom_sliderCategory(
+          vars$slider_varsBioR,
+          labelNum = 1,
+          byCategory = TRUE
+        )
+      )
+    },
+    shiny::hr(style = "border-top: 1px solid #000000;"),
+    shiny::h2("2. Select Cost Layer"),
+    create_fancy_dropdown(
+      id,
+      paste0("costid", i),
+      Dict %>% dplyr::filter(.data$type == "Cost")
+    ),
+    if (climate_on) {
+      shiny::div(
+        shiny::h2("3. Climate-smart"),
+        shiny::p("Should the spatial plan be made climate-smart?"),
+        shiny::p(
+          "NOTE: This will slow down the analysis significantly. Be patient."
+        ),
+        create_fancy_dropdown(
+          id = id,
+          id_in = paste0("climateid", i),
+          Dict = Dict %>%
+            dplyr::filter(.data$type == "Climate") %>%
+            dplyr::add_row(
+              nameCommon = "Don't consider",
+              nameVariable = "NA",
+              category = "Climate",
+              type = "Climate",
+              .before = 1
+            )
+        ),
+        if (isTRUE(options$visible_climateOptions)) {
+          fclimate_options_ui(id = id, options = options, suffix = i)
+        }
+      )
+    },
+    shiny::h2(paste0(obj_num, ". Objective Function")),
+    fobjective_options_ui(id = id, options = options, suffix = i),
+    if (isTRUE(options$include_lockedArea)) {
+      shiny::p(
+        shiny::em(
+          "Constraints (lock-in / lock-out areas) apply to all problems and are set in the MOO Settings tab."
+        )
+      )
+    },
+    shiny::br(),
+    shiny::br()
+  )
+}
+
+
+#' Build the "MOO Settings" sidebar tab for the multi-objective UI
+#'
+#' Holds the settings shared by all problems. For now this is only the
+#' constraints (lock-in / lock-out checkboxes, unsuffixed ids
+#' \code{checkLI_*} / \code{checkLO_*}); prioritizr unions the locked
+#' constraints of every sub-problem, so they are set once here rather than per
+#' problem. The approach and tolerance (\code{rel_tol}) controls are added in
+#' a later step.
+#'
+#' The Constraints section is rendered at build time only when
+#' \code{options$include_lockedArea} is \code{TRUE} (no \code{shinyjs}
+#' show/hide).
+#'
+#' @param id Character. Shiny module namespace ID (raw module id string).
+#' @param Dict Data frame. Feature dictionary.
+#' @param options List. App options (from the deployment config).
+#'
+#' @return A \code{shiny::tabPanel}.
+#'
+#' @noRd
+#'
+fmoo_settings_tab_ui <- function(id, Dict, options) {
+  check_lockIn <- fcreate_check(
+    id,
+    Dict,
+    "LockIn",
+    "checkLI_",
+    categoryOut = TRUE
+  )
+  check_lockOut <- fcreate_check(
+    id,
+    Dict,
+    "LockOut",
+    "checkLO_",
+    categoryOut = TRUE
+  )
+
+  shiny::tabPanel(
+    title = "MOO Settings",
+    value = "moo_settings",
+    if (isTRUE(options$include_lockedArea)) {
+      shiny::div(
+        shiny::h2("Constraints"),
+        shiny::p(
+          "You can also lock-in or lock-out some pre-defined areas to ensure they are either specifically included (lock-in) or excluded (lock-out) from the protected area. These constraints apply to all problems."
+        ),
+        if (nrow(check_lockIn) > 0) {
+          shiny::h3("Locked-In Areas")
+        },
+        fcustom_checkCategory(check_lockIn),
+        if (nrow(check_lockOut) > 0) {
+          shiny::h3("Locked-Out Areas")
+        },
+        fcustom_checkCategory(check_lockOut)
+      )
+    },
+    shiny::br(),
+    shiny::br()
+  )
+}

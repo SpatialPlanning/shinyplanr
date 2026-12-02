@@ -1,6 +1,6 @@
 # Plan: Multi-Objective Optimisation (MOO) in shinyplanr
 
-## Status: DRAFT (reviewed) — implementation not yet started
+## Status: IN PROGRESS — Steps 1 and 2 DONE (Step 2 awaiting user smoke test); Step 3a next
 
 This plan spans multiple chat sessions. Each time work resumes, re-read this
 whole file first, then update the todo list and the "Progress log" section at
@@ -97,19 +97,30 @@ conflicting locked constraints and a missing approach.
   `splnr_get_featureRep()` asserts a plain `ConservationProblem`.
   `mod_2scenario.R` stays a thin wiring layer; substantive logic goes into
   shared helper files (Section 3).
-- **D5 — `visible_objectiveOptions`:** Exact analogue of
+- **D5 — `visible_objectiveOptions` (IMPLEMENTED, Step 1):** Exact analogue of
   `visible_climateOptions`. New option (default `FALSE`). Wired into BOTH
   Scenario and Compare (suffixes `""`, `"1"`, `"2"`). When `TRUE`:
-  - a live `obj_func<suffix>` dropdown (Minimum set / Minimum shortfall)
-    overrides `options$obj_func` at runtime (via the `%||%` fallback);
+  - a live `obj_func<suffix>` dropdown (Minimum set / Minimum shortfall),
+    pre-selected from `options$obj_func`, overrides it at runtime (via the
+    `%||%` fallback in `fdefine_problem()`);
   - a `budget<suffix>` numeric input (default `30`, same as today) is
     **dynamic**: shown only while Minimum shortfall is selected, hidden
-    otherwise (observer, mirroring `fsetup_climate_option_observers()`);
-  - the existing static `switchMinShortfall` budget div is **skipped** so there
-    are never two budget inputs; `fapply_ui_switches()` must not reference it
-    in this mode.
-  When `FALSE`: UI and behaviour exactly as today (static div shown/hidden
-  once from `options$obj_func`).
+    otherwise (observer `fsetup_objective_option_observers()`, wrapped in a
+    `objectiveBudgetPanel<suffix>` div, mirroring the climate panel);
+  - the existing static `switchMinShortfall` / `switchMinSet` divs are
+    **skipped** so there are never two budget inputs; `fapply_ui_switches()`
+    skips the static show/hide toggles in this mode;
+  - **Placement (user decision):** the live objective section is rendered at
+    the BOTTOM of the sidebar, after Constraints, as a numbered `h2`
+    ("<n>. Objective Function"). Numbering follows the preceding sections with
+    no gaps: base 3 (4 with climate-smart), +1 when `include_lockedArea` is
+    `TRUE` (Constraints present). I.e. 5/4/4/3 for climate x constraints
+    on/on, on/off, off/on, off/off.
+  - **Compare (user decision):** each scenario gets its own dropdown + dynamic
+    budget in two side-by-side `fluidRow` columns; the static "Minimum Set"
+    explainer text is dropped in this mode.
+  When `FALSE`: UI and behaviour exactly as today (static div under the cost
+  layer, shown/hidden once from `options$obj_func`).
 - **D6 — Per-problem objective independence:** Each problem tab has its own
   `obj_func<i>`/`budget<i>` controls (D5 generalised via the suffix), so
   problems may use different objectives. This is why D5 is suffix-parameterised
@@ -223,6 +234,30 @@ conflicting locked constraints and a missing approach.
   Check that `1_setup_enviro.R` (CRAN install) and `renv.lock` for generated
   templates satisfy the version.
 
+- **D23 — Per-problem section visibility (Step 2 decision):** under MOO the
+  per-problem Silent / Bioregion sections and the shared Constraints section are
+  rendered at UI build time from `cfg$Dict` / `options` (Silent only if Dict has
+  `SilentFeature` rows; Bioregion only if Dict has `Bioregion` rows; Constraints
+  only if `include_lockedArea` is `TRUE`). No `shinyjs::hidden()` wrapper, no
+  suffixed `switch*` ids, and `fapply_ui_switches()` is left unchanged (its
+  unsuffixed `show()` calls simply no-op under MOO). Silent/bioregion "Lock
+  targets" switches are suffixed per problem: `lock_silent<i>`,
+  `lock_bioregion<i>`.
+- **D24 — Objective controls in MOO problem tabs (Step 2 decision):** every MOO
+  problem tab ALWAYS renders `fobjective_options_ui(suffix = "<i>")` (dropdown
+  + dynamic budget shown only for Minimum shortfall), as the last numbered
+  section of the tab, regardless of `visible_objectiveOptions` (per-problem
+  objectives are the point of MOO, D6). `visible_objectiveOptions` only affects
+  the non-MOO Scenario and Compare UIs. Because the observer is gated on
+  `visible_objectiveOptions`, `fsetup_moo_problem_observers()` must register the
+  budget show/hide observer for MOO regardless of that option (pass a modified
+  `options` with `visible_objectiveOptions = TRUE`, or give
+  `fsetup_objective_option_observers()` a `force` argument).
+- **D25 — Template options (Step 2 decision):** the MOO options in
+  `3_setup_app.R` are always-present, commented options (no `[IF include_moo]`
+  markers, no new `create_template()` argument), consistent with
+  `include_lockedArea`, `include_ess` and `visible_objectiveOptions`.
+
 ## 3. Code locations (where new logic goes)
 
 - `inst/templates/setup/3_setup_app.R` — new options block mirroring the
@@ -328,7 +363,7 @@ uses an unanchored regex (R3).
 
 ## 4. Implementation steps (work through sequentially; verify app after each)
 
-### Step 1 — `visible_objectiveOptions` (single-problem, non-MOO scope)
+### Step 1 — `visible_objectiveOptions` (single-problem, non-MOO scope) — DONE
 
 Deliverable: in a NON-MOO app, deployers set `visible_objectiveOptions = TRUE`
 in `3_setup_app.R` to let end-users switch between `min_set` and
@@ -348,9 +383,14 @@ in `3_setup_app.R` to let end-users switch between `min_set` and
 - [x] Update `mod_2scenario_ui()`: when `visible_objectiveOptions` is `TRUE`
       render `fobjective_options_ui(suffix = "")` and skip the static
       `switchMinShortfall` div; else unchanged. Update `fapply_ui_switches()`
-      so it does not toggle `switchMinShortfall` in that mode (check
-      `switchMinSet`, which exists only in `mod_3compare_ui()`).
+      so it does not toggle `switchMinShortfall` / `switchMinSet` in that mode
+      (`switchMinSet` exists only in `mod_3compare_ui()`).
 - [x] Update `mod_3compare_ui()` the same way with suffixes `"1"` and `"2"`.
+- [x] (Follow-up, user request) Move the live objective section to the bottom
+      of the Scenario and Compare sidebars, numbered after Constraints, with no
+      numbering gap when `include_lockedArea` is `FALSE` (see D5). Implemented
+      via an `obj_num` local in both `*_ui()` functions; tests cover all four
+      climate x constraints combinations.
 - [x] Wire `fsetup_objective_option_observers()` into `mod_2scenario_server()`
       (suffix `""`) and `mod_3compare_server()` (suffixes `"1"`, `"2"`).
 - [x] Update `R/fdefine_problem.R`: resolve
@@ -368,40 +408,60 @@ in `3_setup_app.R` to let end-users switch between `min_set` and
 - [x] Docs: `vignettes/ac-setting-up.qmd` + `data-raw/manual/chapters/
       03-setting-up.qmd` ("Objective Function" section, mirror "Climate
       Options"); `NEWS.md` entry.
-- [ ] **Smoke test** (load_all + test suite done; manual `golem::run_dev()`
-      check by the user still pending): `devtools::load_all()`, `devtools::test()`, then invite
-      the user to run `golem::run_dev()` and confirm (a) default behaves exactly
-      as before; (b) `TRUE` shows the live dropdown, the budget appears only for
-      min_shortfall, and the solved objective changes; (c) Compare works for
-      both scenarios independently. State whether generated templates are
-      affected (`3_setup_app.R` is used by `create_template()`).
+- [x] **Smoke test**: `devtools::load_all()` clean and `devtools::test()`
+      passes. The WestPacific deployment (`../shinyplanr_WestPacific`, with
+      `visible_objectiveOptions = TRUE` added to its `setup/3_setup_app.R`) was
+      re-run by the user and "looks good". Generated templates: `3_setup_app.R`
+      is a template file, so new templates include the option as `FALSE`;
+      `create_template()` itself was not re-run. Existing deployments need no
+      changes; they pick the feature up once their renv-pinned shinyplanr is
+      updated (`1_setup_enviro.R` already installs `@HEAD`, no edit needed).
 
-### Step 2 — N problem sidebar tabs + `active_id` plumbing
+### Step 2 — N problem sidebar tabs + `active_id` plumbing — IMPLEMENTED (smoke test pending)
 
 Deliverable: when `include_moo = TRUE`, the Scenario sidebar is a `tabsetPanel`
 with `moo_n_problems` problem tabs plus a (still minimal) "MOO Settings" tab
 holding the shared constraints; all downstream reads go through `active_id`.
 No solving/combination logic yet. Non-MOO deployments render identically.
 
-- [ ] Add `include_moo = FALSE`, `moo_n_problems = 2`, `moo_approach = "hier"`,
+- [x] Add `include_moo = FALSE`, `moo_n_problems = 2`, `moo_approach = "hier"`,
       `moo_default_rel_tol = 0.05` and `moo_time_limit = NULL` to
-      `3_setup_app.R` with comments; document the cap of 3 and that they are
-      only read when `include_moo` is `TRUE`.
-      Check/extend the `[START/END ...]` marker handling for `create_template()`.
-- [ ] Add `moo_n_problems` / `moo_time_limit` validation to
-      `R/validate_config.R` (D14, D15) and a defensive check in
-      `mod_2scenario_ui()`.
-- [ ] Add `fmoo_sidebar_vars(id, Dict, i)` (D17).
-- [ ] Add `fmoo_problem_tab_ui()` (see Section 3) incl. the per-tab reset
-      button and the "constraints are in the MOO Settings tab" note (D10, D20).
-- [ ] Add the shared-constraints part of `fmoo_settings_tab_ui()` (the rest —
-      approach, `rel_tol` — is Step 3b).
-- [ ] Update `mod_2scenario_ui()` with the `include_moo` branch (non-MOO branch
+      `3_setup_app.R` with comments (always-present, NO `[IF]` markers and no
+      `create_template()` change, D25); document the cap of 3 and that they are
+      only read when `include_moo` is `TRUE`. Also add the stub options to
+      `data-raw/build_stub_sysdata.R` (no `sysdata.rda` regeneration needed:
+      all reads use `isTRUE()`/`%||%`).
+- [x] Add `moo_n_problems` / `moo_time_limit` validation as a new conditional
+      block in `validate_shinyplanr_data()` (`R/validate_config.R`, modelled on
+      check 8c `include_bioregion`; read via `opts[["include_moo"]]`) (D14,
+      D15) and a defensive `stop()` in `mod_2scenario_ui()` (N integer, 2-3).
+- [x] Add `fmoo_sidebar_vars(id, Dict, i)` (D17) to `R/utils_ui.R`; use the
+      `id` argument (not a hard-coded `"2scenario_ui_1"`). Silent/bioregion
+      "Lock targets" switch ids are suffixed (`lock_silent<i>`,
+      `lock_bioregion<i>`, D23).
+- [x] Add `fmoo_problem_tab_ui()` (see Section 3) incl. the per-tab reset
+      button, Silent/Bioregion sections rendered at build time from Dict (D23),
+      cost dropdown, climate-smart (+ `fclimate_options_ui()`), the ALWAYS-on
+      objective controls as the last numbered section (D24), and the
+      "constraints are in the MOO Settings tab" note (D10, D20). Per-tab
+      numbering must have no gaps (climate section is conditional on
+      `include_climateChange`).
+- [x] Add the shared-constraints part of `fmoo_settings_tab_ui()` (the rest —
+      approach, `rel_tol` — is Step 3b). Constraints rendered only when
+      `include_lockedArea` is `TRUE` (D23); ids stay `checkLI_*` / `checkLO_*`.
+- [x] Update `mod_2scenario_ui()` with the `include_moo` branch (non-MOO branch
       untouched, incl. fixed run button, D19).
-- [ ] Add `fsetup_moo_problem_observers()` and call it from
+- [x] Add `fsetup_moo_problem_observers()` and call it from
       `mod_2scenario_server()` when MOO; keep the single-problem observer setup
-      gated to the non-MOO case.
-- [ ] Introduce `active_id` (D11) and refactor EVERY downstream site that reads
+      gated to the non-MOO case. It must register the objective budget
+      show/hide observer regardless of `visible_objectiveOptions` (D24), and
+      also the shared `fsetup_lock_observers()` for `checkLI_*` / `checkLO_*`.
+      `fapply_ui_switches()` is left unchanged (D23); in the MOO server path
+      still call it so tab-hiding options (`include_explore`, etc.) apply.
+- [x] `targetData` must use `name_check = paste0("sli", active_id, "_")` under
+      MOO (currently hard-coded `"sli_"`); non-MOO stays `"sli_"`. (The solve
+      path itself is Step 3a.)
+- [x] Introduce `active_id` (D11) and refactor EVERY downstream site that reads
       an unsuffixed problem input. Audit list (use `search_files` to confirm
       nothing is missed): `input$costid` (solve cost id, `fSolnText`,
       `costPlotData`, `txt_cost`, report `cost_id`, Explore cost lookups),
@@ -411,7 +471,7 @@ No solving/combination logic yet. Non-MOO deployments render identically.
       (stays `""` for shared constraints, D10b), `get_lockIn/get_lockOut(input)`
       in Explore/report (stay unsuffixed), the Report/Download handlers.
       Non-MOO: `active_id = ""` so behaviour is byte-identical.
-- [ ] Tests: N tabs render with correctly suffixed ids when `include_moo = TRUE`
+- [x] Tests: N tabs render with correctly suffixed ids when `include_moo = TRUE`
       (`costid1..N`, `sli1_...`, `resetSlider1..N`); constraints appear once
       with unsuffixed ids; non-MOO UI is unchanged when `include_moo` is
       absent/`FALSE`; `moo_n_problems > 3` errors clearly; `fmoo_sidebar_vars()`
@@ -576,4 +636,34 @@ panel (last problem as the display problem). No MOO Settings controls yet —
 - 2026-12-02: Step 1 (`visible_objectiveOptions`) implemented. `load_all()`
   clean and the full test suite passes. Compare, in live mode, drops the static
   "Minimum Set" explainer (user-approved) and shows per-scenario dropdown +
-  dynamic budget. Pending: user smoke test via `golem::run_dev()`.
+  dynamic budget.
+- 2026-12-02: `../shinyplanr_WestPacific/setup/3_setup_app.R` updated with
+  `visible_objectiveOptions = TRUE`; user re-ran the WestPacific setup and
+  confirmed it looks good. renv left untouched (user will push shinyplanr and
+  update the lock).
+- 2026-12-02: Follow-up to Step 1: live objective section moved to the bottom
+  of the Scenario and Compare sidebars, numbered after Constraints with no
+  numbering gaps (D5 updated). Relevant tests pass.
+- **Step 1 COMPLETE. Next: Step 2** (N problem sidebar tabs + `active_id`
+  plumbing). Nothing from Steps 2-4 has been started. Note for Step 2: the
+  per-problem tab UI (`fmoo_problem_tab_ui()`) should reuse
+  `fobjective_options_ui()` with suffix `<i>`; the objective section's
+  placement/numbering in the MOO problem tabs is still to be decided.
+- 2026-12-02: Step 2 implemented (decisions D23-D25 recorded). Added: MOO
+  options in `3_setup_app.R` + stub; `validate_shinyplanr_data()` check 8e;
+  `fmoo_sidebar_vars()`, `fmoo_problem_tab_ui()`, `fmoo_settings_tab_ui()` in
+  `R/utils_ui.R`; `fsetup_moo_problem_observers()` and a `force` argument on
+  `fsetup_objective_option_observers()` in `R/utils_server.R`; `include_moo`
+  branch in `mod_2scenario_ui()` (non-MOO branch byte-identical, verified by a
+  test) and `active_id` plumbing in `mod_2scenario_server()`; `lock_id` argument
+  on `fdefine_problem()` (pulled forward from Step 3a; default preserves
+  behaviour, `add_solver` is still Step 3a). `devtools::test()`: 887 pass, 0
+  fail, 0 warn. **Not yet done:** user smoke test with `golem::run_dev()` at
+  N = 2 and N = 3 (tab independence, layout, non-MOO unchanged).
+- **Known Step 2 limitation (by design):** with `include_moo = TRUE` the Run
+  button still solves ONLY the last problem as a plain single problem
+  (`p1Data()` uses `compare_id = active_id`, `lock_id = ""`). Combining all
+  problems with `multi_problem()` is Step 3a. `fapply_ui_switches()` still
+  shows/hides the unsuffixed `switch*` ids, which no-op under MOO (D23).
+- **Next: Step 3a** (multi-problem construction + solve path). Note for 3a:
+  `lock_id` already exists on `fdefine_problem()`; only `add_solver` remains.

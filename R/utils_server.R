@@ -698,22 +698,31 @@ fsetup_climate_option_observers <- function(options, input, suffix = "") {
 #' shortfall" is selected in the \code{obj_func<suffix>} dropdown.
 #'
 #' No-op (not registered) unless \code{options$visible_objectiveOptions} is
-#' \code{TRUE} -- the panel is never rendered in that case, so there is
-#' nothing to show/hide.
+#' \code{TRUE} (or \code{force = TRUE}) -- the panel is never rendered
+#' otherwise, so there is nothing to show/hide.
 #'
 #' @param options List of app options (from \code{load_config()}).
 #' @param input Shiny input object (from the enclosing \code{moduleServer}).
 #' @param suffix Character. Matches the suffix passed to
 #'   \code{fobjective_options_ui()}: \code{""} for the Scenario module,
 #'   \code{"1"} / \code{"2"} for the two Compare module panels.
+#' @param force Logical. Register the observer even when
+#'   \code{options$visible_objectiveOptions} is not \code{TRUE}. Used by the
+#'   multi-objective problem tabs, which always render the objective
+#'   controls. Default \code{FALSE}.
 #'
 #' @return Invisibly \code{NULL}. Called for its side-effect of registering
 #'   a Shiny observer.
 #'
 #' @noRd
 #'
-fsetup_objective_option_observers <- function(options, input, suffix = "") {
-  if (!isTRUE(options$visible_objectiveOptions)) {
+fsetup_objective_option_observers <- function(
+  options,
+  input,
+  suffix = "",
+  force = FALSE
+) {
+  if (!isTRUE(force) && !isTRUE(options$visible_objectiveOptions)) {
     return(invisible(NULL))
   }
 
@@ -731,6 +740,116 @@ fsetup_objective_option_observers <- function(options, input, suffix = "") {
     },
     ignoreNULL = FALSE
   )
+
+  invisible(NULL)
+}
+
+
+#' Set up all per-problem observers for the multi-objective Scenario sidebar
+#'
+#' For each problem \code{1..N} registers the same observers the
+#' single-problem Scenario sidebar uses, with the matching suffix: the
+#' per-tab "Reset All Features" button, the category target-lock observers,
+#' the silent / bioregion lock observers, and the climate-smart and objective
+#' show/hide observers. Also registers the lock-in / lock-out mutual
+#' exclusion observers ONCE for the shared constraints (unsuffixed ids).
+#'
+#' Prefixes come from \code{fmoo_sidebar_vars()}, the same helper used by
+#' the UI builder, so ids cannot drift. No-op unless
+#' \code{options$include_moo} is \code{TRUE}.
+#'
+#' Must be called from inside \code{shiny::moduleServer()}.
+#'
+#' @param options List of app options (from \code{load_config()}).
+#' @param input Shiny input object (from the enclosing \code{moduleServer}).
+#' @param session Shiny session object (from the enclosing \code{moduleServer}).
+#' @param Dict Data frame. Feature dictionary.
+#' @param N Integer. Number of problems (\code{options$moo_n_problems}).
+#' @param id Character. Raw module id; only used to build the sidebar
+#'   metadata (the \code{id} column is not used by the observers).
+#'
+#' @return Invisibly \code{NULL}. Called for its side-effect of registering
+#'   Shiny observers.
+#'
+#' @noRd
+#'
+fsetup_moo_problem_observers <- function(
+  options,
+  input,
+  session,
+  Dict,
+  N,
+  id = ""
+) {
+  if (!isTRUE(options$include_moo)) {
+    return(invisible(NULL))
+  }
+
+  # Shared constraints: one mutual-exclusion observer set (D10).
+  fsetup_lock_observers(
+    input,
+    fcreate_check(id, Dict, "LockIn", "checkLI_", categoryOut = TRUE),
+    fcreate_check(id, Dict, "LockOut", "checkLO_", categoryOut = TRUE),
+    li_prefix = "checkLI_",
+    lo_prefix = "checkLO_"
+  )
+
+  # Silent / bioregion: one global toggle syncs all category sliders of that
+  # type when any one is moved (same behaviour as the single-problem sidebar).
+  fsync_toggle_sliders <- function(slider_df, toggle_id) {
+    if (is.null(slider_df) || nrow(slider_df) == 0) {
+      return(invisible(NULL))
+    }
+    purrr::walk(slider_df$id_in, function(moved_id) {
+      shiny::observeEvent(
+        input[[moved_id]],
+        {
+          if (!isTRUE(input[[toggle_id]])) {
+            return()
+          }
+          new_val <- input[[moved_id]]
+          others <- setdiff(slider_df$id_in, moved_id)
+          purrr::walk(others, function(other_id) {
+            current <- shiny::isolate(input[[other_id]])
+            if (!identical(current, new_val)) {
+              shiny::updateSliderInput(session, other_id, value = new_val)
+            }
+          })
+        },
+        ignoreInit = TRUE
+      )
+    })
+    invisible(NULL)
+  }
+
+  purrr::walk(seq_len(N), function(i) {
+    i <- as.character(i)
+    vars <- fmoo_sidebar_vars(id, Dict, i)
+
+    # Reset only this problem's sliders (D20).
+    shiny::observeEvent(
+      input[[paste0("resetSlider", i)]],
+      {
+        fresetSlider(session, vars$slider_vars)
+        fresetSlider(session, vars$slider_varsSilent)
+        fresetSlider(session, vars$slider_varsBioR)
+      },
+      ignoreInit = TRUE
+    )
+
+    fsetup_category_lock_observers(
+      input,
+      session,
+      vars$slider_vars,
+      lock_prefix = vars$lock_prefix
+    )
+    fsync_toggle_sliders(vars$slider_varsSilent, vars$lock_silent_id)
+    fsync_toggle_sliders(vars$slider_varsBioR, vars$lock_bioregion_id)
+
+    fsetup_climate_option_observers(options, input, suffix = i)
+    # The objective controls are always rendered per problem (D24).
+    fsetup_objective_option_observers(options, input, suffix = i, force = TRUE)
+  })
 
   invisible(NULL)
 }

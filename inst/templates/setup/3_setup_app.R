@@ -121,6 +121,30 @@ shinyplanr_options <- list(
   # shortfall. obj_func above then sets the initial selection.
   visible_objectiveOptions = FALSE,
 
+  ## Multi-objective optimisation (MOO)
+  #
+  # include_moo: when FALSE (default) the Scenario tab is the standard
+  # single-problem app. Set TRUE to turn the Scenario sidebar into one tab per
+  # problem (Problem 1 .. Problem N) plus a "MOO Settings" tab. Each problem has
+  # its own targets, cost layer, objective and climate-smart settings;
+  # constraints (lock-in / lock-out) are shared by all problems. The Comparison
+  # tab is not affected. The options below are only read when include_moo is
+  # TRUE.
+  include_moo = FALSE,
+  # moo_n_problems: number of problems (whole number, 2 or 3).
+  moo_n_problems = 2,
+  # moo_approach: how the problems are combined. Only "hier" (hierarchical;
+  # Problem 1 has the highest priority) is currently available.
+  moo_approach = "hier",
+  # moo_default_rel_tol: initial tolerance (0-1) used between problems in the
+  # hierarchical approach, e.g. 0.05 allows a problem's objective to be up to 5%
+  # worse than optimal in order to improve the next problem.
+  moo_default_rel_tol = 0.05,
+  # moo_time_limit: optional solver time limit in whole seconds for the combined
+  # analysis (NULL = no limit). A hierarchical analysis runs one solve per
+  # problem, so it takes roughly N times longer than a single analysis.
+  moo_time_limit = NULL,
+
   ## CRS
   cCRS = "{crs}",
 

@@ -549,6 +549,69 @@ test_that("validate_shinyplanr_data() stops immediately when config_list is not 
   )
 })
 
+# ---------------------------------------------------------------------------
+# Check 8e: multi-objective optimisation options (only when include_moo)
+# ---------------------------------------------------------------------------
+
+test_that("validate_shinyplanr_data() ignores moo_n_problems when include_moo is FALSE", {
+  cfg <- make_valid_config_v2()
+  cfg$options$include_moo <- FALSE
+  cfg$options$moo_n_problems <- 99 # would fail if include_moo were TRUE
+  expect_message(
+    validate_shinyplanr_data(cfg, strict = TRUE),
+    regexp = "all.*checks passed"
+  )
+})
+
+test_that("validate_shinyplanr_data() passes for valid MOO options (N = 2 and 3)", {
+  for (n in c(2, 3)) {
+    cfg <- make_valid_config_v2()
+    cfg$options$include_moo <- TRUE
+    cfg$options$moo_n_problems <- n
+    expect_message(
+      validate_shinyplanr_data(cfg, strict = TRUE),
+      regexp = "all.*checks passed"
+    )
+  }
+})
+
+test_that("validate_shinyplanr_data() fails when moo_n_problems is outside 2-3, non-integer or missing", {
+  for (bad in list(1, 4, 2.5, NULL, "2", c(2, 3), NA_real_)) {
+    cfg <- make_valid_config_v2()
+    cfg$options$include_moo <- TRUE
+    cfg$options["moo_n_problems"] <- list(bad)
+    expect_error(
+      suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+      regexp = "moo_n_problems_valid"
+    )
+  }
+})
+
+test_that("validate_shinyplanr_data() validates moo_time_limit (NULL or positive whole number)", {
+  ok <- list(NULL, 60, 1L)
+  for (val in ok) {
+    cfg <- make_valid_config_v2()
+    cfg$options$include_moo <- TRUE
+    cfg$options$moo_n_problems <- 2
+    cfg$options["moo_time_limit"] <- list(val)
+    expect_message(
+      validate_shinyplanr_data(cfg, strict = TRUE),
+      regexp = "all.*checks passed"
+    )
+  }
+
+  for (bad in list(0, -5, 1.5, "60", NA_real_)) {
+    cfg <- make_valid_config_v2()
+    cfg$options$include_moo <- TRUE
+    cfg$options$moo_n_problems <- 2
+    cfg$options["moo_time_limit"] <- list(bad)
+    expect_error(
+      suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+      regexp = "moo_time_limit_valid"
+    )
+  }
+})
+
 
 # ===========================================================================
 # validate_dict() tests

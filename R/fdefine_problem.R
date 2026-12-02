@@ -41,7 +41,13 @@
 #'   \code{"NA"} (as a string) when climate-smart planning is not selected.
 #' @param compare_id Character. Suffix appended to input IDs when called from
 #'   the Comparison module (e.g. \code{""} for Scenario, \code{"1"} or
-#'   \code{"2"} for the two Compare panels). Default \code{""}.
+#'   \code{"2"} for the two Compare panels). Under multi-objective
+#'   optimisation (MOO) it is the problem index (\code{"1"}..\code{"N"}).
+#'   Default \code{""}.
+#' @param lock_id Character. Suffix used to look up the lock-in / lock-out
+#'   inputs (\code{check<lock_id>LI_*} / \code{check<lock_id>LO_*}). Defaults
+#'   to \code{compare_id}. Under MOO the constraints are shared by all
+#'   problems and are unsuffixed, so MOO callers pass \code{lock_id = ""}.
 #'
 #' @return A \code{prioritizr} problem object ready for solving.
 #'
@@ -55,7 +61,8 @@ fdefine_problem <- function(
   input,
   name_check = "sli_",
   clim_input,
-  compare_id = ""
+  compare_id = "",
+  lock_id = compare_id
 ) {
   # Note on clim_input: this argument is checked with
   # is.null(clim_input) || is.na(clim_input) || clim_input == "NA" below.
@@ -272,7 +279,7 @@ fdefine_problem <- function(
 
   ## Do Locked In Regions ----------------------------------------------------
 
-  LI <- get_lockIn(input, num = compare_id)
+  LI <- get_lockIn(input, num = lock_id)
 
   if (length(LI) > 0) {
     p1 <- purrr::reduce(
@@ -286,7 +293,7 @@ fdefine_problem <- function(
 
   ## Do Locked Out Regions ----------------------------------------------------
 
-  LO <- get_lockOut(input, num = compare_id)
+  LO <- get_lockOut(input, num = lock_id)
 
   if (length(LO) > 0) {
     p1 <- purrr::reduce(

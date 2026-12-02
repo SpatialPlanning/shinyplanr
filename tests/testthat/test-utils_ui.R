@@ -811,3 +811,95 @@ test_that("fobjective_options_ui() uses unsuffixed ids by default and falls back
   expect_match(html, 'id="mod1-budget"', fixed = TRUE)
   expect_match(html, '<option value="min_set" selected>', fixed = TRUE)
 })
+
+# ---------------------------------------------------------------------------
+# fmoo_sidebar_vars()
+# ---------------------------------------------------------------------------
+
+make_dict_moo_vars <- function() {
+  rbind(
+    make_dict_ui(),
+    data.frame(
+      nameCommon = c("Silent 1", "Bio 1"),
+      nameVariable = c("silent_1", "bio_1"),
+      category = c("Sea", "Bioreg"),
+      categoryID = c("Sea", "Bioreg"),
+      type = c("SilentFeature", "Bioregion"),
+      targetInitial = c(25L, 25L),
+      targetMin = c(0L, 0L),
+      targetMax = c(50L, 50L),
+      includeApp = c(TRUE, TRUE),
+      includeJust = c(TRUE, TRUE),
+      justification = c(".", "."),
+      stringsAsFactors = FALSE
+    )
+  )
+}
+
+test_that("fmoo_sidebar_vars() builds consistently suffixed prefixes for problem i", {
+  vars <- shinyplanr:::fmoo_sidebar_vars("mod1", make_dict_moo_vars(), 2)
+
+  expect_true(all(startsWith(vars$slider_vars$id_in, "sli2_")))
+  expect_true(all(startsWith(vars$slider_varsSilent$id_in, "silent_sli2_")))
+  expect_true(all(startsWith(vars$slider_varsBioR$id_in, "bioregion_sli2_")))
+  expect_equal(vars$lock_prefix, "lock2_")
+  expect_equal(vars$lock_silent_id, "lock_silent2")
+  expect_equal(vars$lock_bioregion_id, "lock_bioregion2")
+  expect_true(all(vars$slider_vars$id == "mod1"))
+})
+
+test_that("fmoo_sidebar_vars() gives different problems disjoint input ids", {
+  d <- make_dict_moo_vars()
+  v1 <- shinyplanr:::fmoo_sidebar_vars("mod1", d, 1)
+  v2 <- shinyplanr:::fmoo_sidebar_vars("mod1", d, 2)
+
+  expect_length(
+    intersect(
+      c(
+        v1$slider_vars$id_in,
+        v1$slider_varsSilent$id_in,
+        v1$slider_varsBioR$id_in
+      ),
+      c(
+        v2$slider_vars$id_in,
+        v2$slider_varsSilent$id_in,
+        v2$slider_varsBioR$id_in
+      )
+    ),
+    0L
+  )
+})
+
+test_that("fmoo_sidebar_vars() prefixes agree with fget_targets_expanded()'s derivation", {
+  d <- make_dict_moo_vars()
+  vars <- shinyplanr:::fmoo_sidebar_vars("mod1", d, 3)
+
+  # Set every slider of problem 3 to 40; fget_targets_expanded() must then see
+  # targets for the regular, silent and bioregion features alike. A prefix
+  # mismatch would silently read zeros for the silent/bioregion rows.
+  ids <- c(
+    vars$slider_vars$id_in,
+    vars$slider_varsSilent$id_in,
+    vars$slider_varsBioR$id_in
+  )
+  input <- stats::setNames(as.list(rep(40, length(ids))), ids)
+
+  targets <- shinyplanr:::fget_targets_expanded(
+    input,
+    name_check = "sli3_",
+    Dict = d
+  )
+
+  expect_true(all(
+    c("feature_A", "feature_B", "silent_1", "bio_1") %in% targets$feature
+  ))
+  expect_true(all(
+    targets$target[targets$feature %in% c("silent_1", "bio_1")] > 0
+  ))
+})
+
+test_that("fmoo_sidebar_vars() returns empty silent/bioregion data when Dict has none", {
+  vars <- shinyplanr:::fmoo_sidebar_vars("mod1", make_dict_ui(), 1)
+  expect_equal(nrow(vars$slider_varsSilent), 0L)
+  expect_equal(nrow(vars$slider_varsBioR), 0L)
+})
