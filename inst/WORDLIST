@@ -61,9 +61,11 @@ Visualise
 WDPA
 WebGL
 al
+antimeridian
 artisanal
 bathyal
 bathymetry
+behaviour
 biogeographic
 bioregion
 bioregionalisation
@@ -91,6 +93,7 @@ fibre
 gdb
 geojson
 geomorphology
+ggplot
 golem
 gpkg
 grey
@@ -100,6 +103,7 @@ initialises
 io
 keychain
 labelled
+lon
 longline
 loopback
 magrittr
@@ -125,6 +129,7 @@ recolour
 refugia
 regrids
 renv
+reproject
 resending
 seagrass
 sectoral
@@ -132,6 +137,7 @@ serialises
 spatialgridr
 spatialplanr
 th
+toggleable
 truthing
 unmanaged
 websocket

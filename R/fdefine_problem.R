@@ -48,6 +48,10 @@
 #'   inputs (\code{check<lock_id>LI_*} / \code{check<lock_id>LO_*}). Defaults
 #'   to \code{compare_id}. Under MOO the constraints are shared by all
 #'   problems and are unsuffixed, so MOO callers pass \code{lock_id = ""}.
+#' @param add_solver Logical. If \code{TRUE} (default) the default solver is
+#'   attached to the problem. MOO sub-problems pass \code{FALSE} because the
+#'   solver must be attached to the \code{multi_problem()} wrapper instead
+#'   (prioritizr ignores, with a warning, solvers on individual sub-problems).
 #'
 #' @return A \code{prioritizr} problem object ready for solving.
 #'
@@ -62,7 +66,8 @@ fdefine_problem <- function(
   name_check = "sli_",
   clim_input,
   compare_id = "",
-  lock_id = compare_id
+  lock_id = compare_id,
+  add_solver = TRUE
 ) {
   # Note on clim_input: this argument is checked with
   # is.null(clim_input) || is.na(clim_input) || clim_input == "NA" below.
@@ -223,8 +228,7 @@ fdefine_problem <- function(
     p1 <- prioritizr::problem(p_dat, "DummyVar", cost_column = "DummyVar") %>%
       prioritizr::add_min_set_objective() %>%
       prioritizr::add_relative_targets(0) %>%
-      prioritizr::add_binary_decisions() %>%
-      prioritizr::add_default_solver(verbose = TRUE)
+      prioritizr::add_binary_decisions()
   }
 
   ## Set Objective Functions -----------------------------------------------------
@@ -242,8 +246,7 @@ fdefine_problem <- function(
     ) %>%
       prioritizr::add_min_set_objective() %>%
       prioritizr::add_relative_targets(targets$target) %>%
-      prioritizr::add_binary_decisions() %>%
-      prioritizr::add_default_solver(verbose = TRUE)
+      prioritizr::add_binary_decisions()
   } else if (obj_func == "min_shortfall") {
     # Calculate total value of current cost layer.
     # Note: fdefine_problem() is called inside solution(), which is bound to
@@ -273,9 +276,14 @@ fdefine_problem <- function(
         budget = (budget_value / 100) * total_cost
       ) %>% # Create budget from total_cost and %
       prioritizr::add_relative_targets(targets$target) %>%
-      prioritizr::add_binary_decisions() %>%
-      prioritizr::add_default_solver(verbose = TRUE)
+      prioritizr::add_binary_decisions()
   } # End objective function selection
+
+  # The solver is attached last (after the objective), and skipped for MOO
+  # sub-problems -- see add_solver above.
+  if (add_solver) {
+    p1 <- p1 %>% prioritizr::add_default_solver(verbose = TRUE)
+  }
 
   ## Do Locked In Regions ----------------------------------------------------
 

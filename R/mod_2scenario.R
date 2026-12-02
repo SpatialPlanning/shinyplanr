@@ -93,7 +93,12 @@ mod_2scenario_ui <- function(id, cfg) {
               seq_len(options$moo_n_problems),
               \(i) fmoo_problem_tab_ui(id, Dict, options, i)
             ),
-            list(fmoo_settings_tab_ui(id, Dict, options))
+            list(fmoo_settings_tab_ui(
+              id,
+              Dict,
+              options,
+              N = options$moo_n_problems
+            ))
           )
         ),
         shiny::br(), # Leave space for analysis button at bottom
@@ -674,15 +679,22 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     # Without this, a cost/climate change after clicking Analyse but before visiting
     # the Targets tab would cause targetPlotData to be computed with different inputs
     # than the solution was solved with.
+    # p1Data is the plain (single) problem used for REPORTING (feature
+    # representation etc.). Under MOO it is the active (last) problem; the
+    # object that is actually solved is solveObj() below.
     p1Data <- shiny::reactive({
+      # Under MOO an empty problem makes solveObj() NULL (alert already shown),
+      # so skip building the display problem to avoid a second alert.
+      if (moo_on && is.null(solveObj())) {
+        return(NULL)
+      }
       # Validate climate input - default to "NA" if NULL or empty
       clim_val <- input[[climateid_in]]
       if (is.null(clim_val) || length(clim_val) == 0 || clim_val == "") {
         clim_val <- "NA"
       }
       # Under MOO this builds the active problem's single problem (suffixed
-      # inputs, shared unsuffixed constraints); combining all problems with
-      # multi_problem() is added in a later step.
+      # inputs, shared unsuffixed constraints) for reporting only.
       p1 <- fdefine_problem(
         targetData(),
         raw_sf,
@@ -696,22 +708,74 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     }) %>%
       shiny::bindEvent(input$analyse)
 
+    # Object to solve ---------------------------------------------------------
+    # Non-MOO: the single problem. MOO: the hierarchical multi_problem built
+    # from all problem tabs (returns NULL, after an alert, if a problem is
+    # empty). Tolerances come from the MOO Settings tab; a cleared box (NULL
+    # or NA) falls back to the default -- 0-1 is enforced client-side by
+    # autonumericInput().
+    solveObj <- shiny::reactive({
+      if (!moo_on) {
+        return(p1Data())
+      }
+      n_prob <- options$moo_n_problems
+      default_tol <- options$moo_default_rel_tol %||% 0.05
+      rel_tol <- purrr::map_dbl(seq_len(n_prob - 1), \(i) {
+        val <- input[[paste0("moo_rel_tol", i)]]
+        if (is.null(val) || is.na(val)) default_tol else as.numeric(val)
+      })
+      fdefine_multi_problem(
+        raw_sf = raw_sf,
+        options = options,
+        input = input,
+        Dict = Dict,
+        N = n_prob,
+        rel_tol = rel_tol,
+        approach = input$moo_approach %||% options$moo_approach %||% "hier"
+      )
+    }) %>%
+      shiny::bindEvent(input$analyse)
+
     # Solve the problem -------------------------------------------------------
     # Build custom log with problem summary and solve statistics
     solveLog <- shiny::reactiveVal(character(0))
 
     solution <- shiny::reactive({
       # Get the problem object
-      prob <- p1Data()
+      prob <- solveObj()
+      if (is.null(prob)) {
+        # e.g. an empty MOO problem (alert already shown)
+        solveLog(character(0))
+        return(NULL)
+      }
 
       # Use consolidated helper that solves and builds a clean log
       res <- fsolve_with_log(prob, cost_id = input[[costid_in]])
+
+      sol <- res$solution
+
+      # Under MOO, solve() returns the planning-unit data of the FIRST
+      # sub-problem only, so the active (last) problem's cost and feature
+      # columns may be missing. The Cost tab, solution text and Explore popup
+      # read them from the solution, so attach them from raw_sf (planning-unit
+      # order is preserved by prioritizr::solve(), as relied on elsewhere in
+      # this module).
+      if (moo_on && inherits(sol, "sf") && nrow(sol) == nrow(raw_sf)) {
+        needed <- c(input[[costid_in]], targetData()$feature)
+        missing_cols <- setdiff(
+          intersect(needed, names(raw_sf)),
+          names(sol)
+        )
+        for (col in missing_cols) {
+          sol[[col]] <- raw_sf[[col]]
+        }
+      }
 
       # Update log
       solveLog(res$log)
 
       # Return solution
-      return(res$solution)
+      return(sol)
     }) %>%
       shiny::bindEvent(input$analyse)
 

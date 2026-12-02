@@ -337,6 +337,38 @@ test_that("mod_2scenario_ui() omits optional MOO sections that are not configure
   expect_false(grepl("set in the MOO Settings tab", html, fixed = TRUE))
 })
 
+test_that("mod_2scenario_ui() renders the approach dropdown and N-1 tolerance inputs in MOO Settings", {
+  for (n in c(2, 3)) {
+    html <- as.character(mod_2scenario_ui(
+      id = "m",
+      cfg = make_moo_cfg(n, moo_default_rel_tol = 0.1, moo_approach = "hier")
+    ))
+
+    expect_match(html, 'id="m-moo_approach"', fixed = TRUE)
+    # N - 1 tolerance inputs: moo_rel_tol1 .. moo_rel_tol<N-1>, none beyond
+    for (i in seq_len(n - 1)) {
+      expect_match(html, paste0("m-moo_rel_tol", i), fixed = TRUE)
+      expect_match(
+        html,
+        paste0("Tolerance after solving Problem ", i),
+        fixed = TRUE
+      )
+    }
+    expect_false(grepl(paste0("m-moo_rel_tol", n), html, fixed = TRUE))
+    # Limited to 0-1 client-side and initialised from moo_default_rel_tol
+    expect_match(html, '"minimumValue":"0"|"minimumValue":0', perl = TRUE)
+    expect_match(html, '"maximumValue":"1"|"maximumValue":1', perl = TRUE)
+    expect_match(html, "0.1", fixed = TRUE)
+  }
+})
+
+test_that("mod_2scenario_ui() tolerance inputs default to 0.05 when moo_default_rel_tol is absent", {
+  cfg_moo <- make_moo_cfg(2)
+  cfg_moo$options$moo_default_rel_tol <- NULL
+  html <- as.character(mod_2scenario_ui(id = "m", cfg = cfg_moo))
+  expect_match(html, "0.05", fixed = TRUE)
+})
+
 test_that("mod_2scenario_ui() keeps a single Run Analysis button under MOO", {
   html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(2)))
   expect_equal(count_matches('id="m-analyse"', html), 1L)
@@ -443,6 +475,171 @@ test_that("mod_2scenario_server() under MOO reads targets from the active (last)
         targets$target[targets$feature == "feature_B"],
         0.65
       )
+    }
+  )
+})
+
+test_that("mod_2scenario_server() under MOO passes the tolerance inputs, N and approach to fdefine_multi_problem()", {
+  cfg_moo <- make_moo_cfg(3, include_climateChange = FALSE)
+  cfg_moo$options$moo_default_rel_tol <- 0.07
+  captured <- NULL
+  local_mocked_bindings(
+    fdefine_multi_problem = function(
+      raw_sf,
+      options,
+      input,
+      Dict,
+      N,
+      rel_tol,
+      approach = "hier"
+    ) {
+      captured <<- list(N = N, rel_tol = rel_tol, approach = approach)
+      NULL
+    }
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      # moo_rel_tol2 is cleared (NA): falls back to the default
+      session$setInputs(
+        tabs = "1",
+        moo_approach = "hier",
+        moo_rel_tol1 = 0.2,
+        moo_rel_tol2 = NA,
+        analyse = 1
+      )
+      expect_null(solveObj())
+    }
+  )
+
+  expect_equal(captured$N, 3)
+  expect_equal(captured$rel_tol, c(0.2, 0.07))
+  expect_equal(captured$approach, "hier")
+})
+
+test_that("mod_2scenario_server() under MOO falls back to the default tolerance when the inputs are absent", {
+  cfg_moo <- make_moo_cfg(2, include_climateChange = FALSE)
+  cfg_moo$options$moo_default_rel_tol <- NULL
+  captured <- NULL
+  local_mocked_bindings(
+    fdefine_multi_problem = function(
+      raw_sf,
+      options,
+      input,
+      Dict,
+      N,
+      rel_tol,
+      approach = "hier"
+    ) {
+      captured <<- list(rel_tol = rel_tol, approach = approach)
+      NULL
+    }
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(tabs = "1", analyse = 1)
+      solveObj()
+    }
+  )
+
+  expect_equal(captured$rel_tol, 0.05)
+  expect_equal(captured$approach, "hier")
+})
+
+test_that("mod_2scenario_server() under MOO yields no solution (and no display problem) when fdefine_multi_problem() returns NULL", {
+  cfg_moo <- make_moo_cfg(2, include_climateChange = FALSE)
+  local_mocked_bindings(
+    fdefine_multi_problem = function(...) NULL
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(tabs = "1", analyse = 1)
+      expect_null(solveObj())
+      expect_null(p1Data())
+      expect_null(solution())
+    }
+  )
+})
+
+test_that("mod_2scenario_server() under MOO attaches the active problem's cost and feature columns to the solution", {
+  cfg_moo <- make_moo_cfg(2, include_climateChange = FALSE)
+  # Self-contained raw_sf (other test files replace the shared stub): two
+  # features and a cost column on a 3-cell grid.
+  raw <- sf::st_sf(
+    feature_A = c(1, 0, 1),
+    feature_B = c(0, 1, 1),
+    cost_area = c(1.5, 3, 4.5),
+    geometry = sf::st_sfc(
+      sf::st_point(c(0, 0)),
+      sf::st_point(c(1, 0)),
+      sf::st_point(c(2, 0)),
+      crs = "EPSG:4326"
+    )
+  )
+  cfg_moo$raw_sf <- raw
+  n <- nrow(raw)
+  # Mimic prioritizr: solve() returns only the FIRST sub-problem's columns
+  fake_solution <- raw[, "feature_A"]
+  fake_solution$solution_1 <- c(1, 0, 1)
+
+  local_mocked_bindings(
+    fdefine_multi_problem = function(...) structure(list(), class = "fake_mp"),
+    fdefine_problem = function(...) structure(list(), class = "fake_p"),
+    fsolve_with_log = function(...) list(solution = fake_solution, log = "")
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(
+        tabs = "1",
+        costid1 = "cost_area",
+        costid2 = "cost_area",
+        climateid1 = "NA",
+        climateid2 = "NA",
+        sli2_feature_A = 30,
+        sli2_feature_B = 30,
+        analyse = 1
+      )
+      sol <- solution()
+      expect_true(all(c("cost_area", "feature_B") %in% names(sol)))
+      expect_equal(sol$cost_area, raw$cost_area)
+    }
+  )
+})
+
+test_that("mod_2scenario_server() without MOO solves the single problem (solveObj is p1Data)", {
+  local_mocked_bindings(
+    fdefine_multi_problem = function(...) stop("must not be called without MOO")
+  )
+  sentinel <- structure(list(), class = "sentinel_problem")
+  local_mocked_bindings(
+    fdefine_problem = function(...) sentinel,
+    # observers downstream of solution() run on flush; keep them inert
+    fsolve_with_log = function(...) list(solution = NULL, log = "")
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(
+        tabs = "1",
+        costid = "cost_area",
+        climateid = "NA",
+        sli_feature_A = 35,
+        analyse = 1
+      )
+      expect_identical(solveObj(), sentinel)
     }
   )
 })

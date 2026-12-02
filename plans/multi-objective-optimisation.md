@@ -1,6 +1,6 @@
 # Plan: Multi-Objective Optimisation (MOO) in shinyplanr
 
-## Status: IN PROGRESS — Steps 1 and 2 DONE (Step 2 awaiting user smoke test); Step 3a next
+## Status: IN PROGRESS — Steps 1, 2, 3a and 3b implemented (Steps 2 and 3a awaiting user smoke test); Step 4 (problem selector) next
 
 This plan spans multiple chat sessions. Each time work resumes, re-read this
 whole file first, then update the todo list and the "Progress log" section at
@@ -258,6 +258,45 @@ conflicting locked constraints and a missing approach.
   markers, no new `create_template()` argument), consistent with
   `include_lockedArea`, `include_ess` and `visible_objectiveOptions`.
 
+- **D26 — `rel_tol` UI ships with the solve path (decision after Step 2):** the
+  approach dropdown and the N-1 `rel_tol` inputs move from Step 3b to Step 3a.
+  They are a core user control (how much each higher-priority problem may be
+  degraded to help the next), so they must exist as soon as the multi-problem
+  solve does; building them in Step 2 would add inert controls, and leaving
+  them to 3b would ship a solve with a hidden, fixed tolerance. Ids:
+  `moo_approach`, `moo_rel_tol<i>` (i = 1..N-1), unsuffixed because they are
+  shared settings, not per-problem inputs. `moo_default_rel_tol` is their
+  initial value only.
+
+- **D27 — Solve/display split (Step 3a decision):** `p1Data()` stays the plain
+  DISPLAY problem in both modes (under MOO: the active/last problem, built
+  with `lock_id = ""`). A new `solveObj` reactive (bound to `input$analyse`)
+  returns `p1Data()` when not MOO, or `fdefine_multi_problem()` when MOO;
+  `solution()` solves `solveObj()`. All reporting reactives are unchanged.
+  Under MOO `p1Data()` returns `NULL` when `solveObj()` is `NULL`, so an
+  empty-problem alert is shown only once.
+- **D28 — Tolerance inputs (Step 3a decision):** `moo_rel_tol<i>` are
+  `shinyWidgets::autonumericInput()` (min 0, max 1, 2 decimals) so values
+  outside 0-1 cannot be typed. Initial value is `options$moo_default_rel_tol`
+  (default 0.05). A cleared box (`NULL`/`NA`) falls back to that default at
+  solve time. No server-side clamping.
+- **D29 — Empty problem (Step 3a decision):** a problem is empty when ALL its
+  expanded targets (features + grouped/silent + bioregion) are 0 (this includes
+  every slider at 0). `fdefine_multi_problem()` shows ONE `shinyalert` naming
+  every empty problem (e.g. "Problem 2, Problem 3 have no features selected")
+  and returns `NULL`. Zero-target features in a non-empty problem are kept, as
+  today.
+- **D30 — Solution columns under MOO (found in Step 3a):**
+  `solve.MultiConservationProblem` returns the planning-unit data of the FIRST
+  sub-problem only (its features, its cost column, `solution_1`), NOT the last
+  problem's. Because the main panel reports on the last problem (D11),
+  `solution()` re-attaches the active problem's cost column and target
+  features from `raw_sf` (planning-unit order is preserved by `solve()`). The
+  displayed solution (`solution_1`) is still the hierarchical result.
+  **Step 4 note:** when a problem selector changes `active_id`, this
+  re-attachment already follows `active_id`, but the cached plots must be
+  keyed on it.
+
 ## 3. Code locations (where new logic goes)
 
 - `inst/templates/setup/3_setup_app.R` — new options block mirroring the
@@ -282,11 +321,12 @@ conflicting locked constraints and a missing approach.
     building blocks (`fcustom_sliderCategory()`, `create_fancy_dropdown()`,
     `fobjective_options_ui()`, `fclimate_options_ui()`); pass `Dict`/`options`
     explicitly rather than all of `cfg`.
-  - `fmoo_settings_tab_ui(id, Dict, options, N)` — "MOO Settings" tab:
-    approach selectInput (single "Hierarchical" choice, a real dropdown so
-    future approaches are additive), N-1 `rel_tol` inputs (D18), and the shared
-    constraints (`fcustom_checkCategory()` of lock-in/lock-out, ids `checkLI_*`
-    / `checkLO_*`).
+  - `fmoo_settings_tab_ui(id, Dict, options)` — "MOO Settings" tab. Step 2
+    (done): the shared constraints only (`fcustom_checkCategory()` of
+    lock-in/lock-out, ids `checkLI_*` / `checkLO_*`). Step 3a (D26): gains an
+    `N` argument plus the approach selectInput (single "Hierarchical" choice, a
+    real dropdown so future approaches are additive) and the N-1 `rel_tol`
+    inputs (D18).
 - `R/utils_server.R`:
   - `fsetup_objective_option_observers(options, input, suffix = "")` — mirrors
     `fsetup_climate_option_observers()`; shows/hides the budget control from
@@ -447,7 +487,7 @@ No solving/combination logic yet. Non-MOO deployments render identically.
       numbering must have no gaps (climate section is conditional on
       `include_climateChange`).
 - [x] Add the shared-constraints part of `fmoo_settings_tab_ui()` (the rest —
-      approach, `rel_tol` — is Step 3b). Constraints rendered only when
+      approach, `rel_tol` — is Step 3a, D26). Constraints rendered only when
       `include_lockedArea` is `TRUE` (D23); ids stay `checkLI_*` / `checkLO_*`.
 - [x] Update `mod_2scenario_ui()` with the `include_moo` branch (non-MOO branch
       untouched, incl. fixed run button, D19).
@@ -481,61 +521,73 @@ No solving/combination logic yet. Non-MOO deployments render identically.
       sliders/checkboxes/objective/reset), and `include_moo = FALSE` is visually
       and functionally identical to before. Check layout at N = 3.
 
-### Step 3a — Multi-problem construction + solve path
+### Step 3a — Multi-problem construction + solve path — IMPLEMENTED (smoke test pending)
 
 Deliverable: clicking Run Analysis with `include_moo = TRUE` builds, solves and
 displays a hierarchical multi-objective solution through the existing main
-panel (last problem as the display problem). No MOO Settings controls yet —
-`rel_tol` comes from the `moo_default_rel_tol` option.
+panel (last problem as the display problem). The MOO Settings tab gains its
+approach dropdown and the N-1 user-editable `rel_tol` inputs in this step (D26),
+so the tolerance is a real user option from the first working solve;
+`moo_default_rel_tol` only sets their initial value.
 
-- [ ] `R/fdefine_problem.R`: add `add_solver = TRUE` (D7) and `lock_id =
-      compare_id` (D10b) with roxygen; verify existing call sites (Scenario,
-      Compare, default behaviour) are unaffected.
-- [ ] `R/fdefine_multi_problem.R`: `fbuild_moo_approach()`,
+- [x] `R/fdefine_problem.R`: `add_solver = TRUE` (D7) added with roxygen
+      (`lock_id` already existed from Step 2). The solver is now attached once,
+      after the objective branches, instead of inside each branch. Existing
+      call sites unchanged (default `TRUE`); `test-solvers.R` still green.
+- [x] `R/fdefine_multi_problem.R`: `fbuild_moo_approach()`,
       `fdefine_multi_problem()` incl. the runtime guard (D22), empty-problem
-      validation (D13) and `time_limit` (D15); returns the D12 structure.
-- [ ] `DESCRIPTION`: `prioritizr (>= 9.0.1)` (D22); check `1_setup_enviro.R` /
-      renv for generated templates.
-- [ ] `mod_2scenario_server()`: `p1Data()` branches on `include_moo` (the ONE
-      branch in the solve path); `solution()` solves `solve_obj`; reporting
-      reactives (`targetPlotData` etc.) use `display_obj` (D12), with
-      `active_id` = last problem.
-- [ ] **Verify empirically (D8, D16):** (a) `fsolve_problem()` /
-      `fsolve_with_log()` work unmodified on the `MultiConservationProblem`
-      (incl. `summary(mp)` in the log); (b) sub-problems with DIFFERENT cost
-      columns and objectives combine and solve without the "conflicting locked
-      constraints and/or cost data" error; (c) climate-smart sub-problems keep
-      identical planning-unit indices (`all_comparable_problem()`); (d) the
-      empty-problem alert flow. If (b) fails, apply the D16 fallback (shared
-      cost layer) and update this plan.
-- [ ] Tests: `fdefine_multi_problem()` unit tests mirroring
-      `tests/testthat/test-solvers.R` fixtures (tiny synthetic sf grids,
-      `solver_available` skip guard, mocked `shinyjs::runjs` /
-      `shinyalert::shinyalert`): 2-3 minimal sub-problems combine and solve and
-      return a single `sf` with `solution_1`; `fbuild_moo_approach()` dispatch
-      (hier works, unknown approach errors); empty problem returns `NULL` with
-      one alert; shared constraints applied to every sub-problem; guard fails
-      cleanly when prioritizr is too old.
-- [ ] **Smoke test**: `golem::run_dev()` with `include_moo = TRUE,
+      validation (D13/D29) and `time_limit` (D15). Returns the
+      `MultiConservationProblem` (or `NULL`); the display problem is
+      `p1Data()` (D27, not a list as originally sketched in D12).
+      `multi_problem()` takes base `...` (no tidy dots), so the problems are
+      spliced with `do.call()`.
+- [x] `DESCRIPTION`: `prioritizr (>= 9.0.1)` (D22). `1_setup_enviro.R` lists
+      `prioritizr` unversioned (CRAN install gets >= 9.0.1); `renv.lock` of
+      generated templates is the deployer's responsibility (not checked).
+- [x] `mod_2scenario_server()`: `solveObj` reactive (D27); `solution()` solves
+      `solveObj()` and re-attaches the active problem's columns (D30).
+- [x] `fmoo_settings_tab_ui(id, Dict, options, N)` (D26/D28): approach
+      `selectInput` (`moo_approach`) and N-1 `moo_rel_tol<i>`
+      `autonumericInput`s; `mod_2scenario_ui()` passes `N`.
+- [x] **Verified empirically (D8, D16):** (a) `fsolve_with_log()` works
+      unchanged on the `MultiConservationProblem`; `summary(mp)` is captured
+      in the log; (b) sub-problems with different cost columns, features and
+      objectives (min_set + min_shortfall) combine and solve with NO
+      "conflicting locked constraints and/or cost data" error, so the D16
+      fallback is NOT needed; (c) climate-smart sub-problems (CPA for one,
+      feature approach for the other, different feature counts) combine and
+      solve; (d) the empty-problem alert fires once. Also found: D30.
+- [x] Tests: new `tests/testthat/test-fdefine_multi_problem.R` (dispatch,
+      combine + solve, 3 problems, one alert naming all empty problems, shared
+      constraints on every sub-problem, `moo_time_limit`, version guard,
+      `add_solver = FALSE`); MOO UI + server tests added to
+      `tests/testthat/test-mod_2scenario.R` (tolerance inputs, defaults,
+      NA fallback, `rel_tol`/N/approach reach `fdefine_multi_problem()`,
+      NULL -> no solution, column re-attachment, non-MOO untouched).
+- [ ] **Smoke test (user)**: `golem::run_dev()` with `include_moo = TRUE,
       moo_n_problems = 2` — configure the two tabs differently, set shared
       constraints, Run Analysis, confirm a single solution renders and the
       Targets/Cost/Climate/Details/Report/Log populate for the display problem.
-      Confirm `include_moo = FALSE` is unaffected (`devtools::test()` green).
+      Vary the tolerance (e.g. 0 vs 0.2) and confirm the solution changes
+      sensibly; clear a tolerance box and confirm the default is used; set all
+      sliders of one problem to 0 and confirm ONE alert names that problem.
+      Confirm `include_moo = FALSE` is unaffected.
 
-### Step 3b — MOO Settings tab, docs and NEWS
+### Step 3b — Docs and NEWS — DONE
 
-- [ ] Complete `fmoo_settings_tab_ui()`: approach dropdown (Hierarchical only)
-      and N-1 `rel_tol` inputs labelled "Tolerance after solving Problem i"
-      (D18); feed them into `fdefine_multi_problem()`.
-- [ ] Tests for the settings tab (controls render with defaults; N-1 `rel_tol`
-      inputs for N problems) and for `rel_tol` flowing into the solve.
-- [ ] Docs: vignette + manual "Multi-objective optimisation" section (options,
-      cap of 3, `moo_time_limit`, shared constraints, priority = tab order,
-      meaning of `rel_tol`, min-set targets bind every sub-problem (R2), N-fold
-      runtime (R1), worked example). Write only after Step 3a is stable.
-- [ ] `NEWS.md` entry for MOO.
-- [ ] **Smoke test**: vary `rel_tol` and confirm the solution changes sensibly;
-      `include_moo = FALSE` deployments unchanged.
+- (The MOO Settings tab approach dropdown and `rel_tol` inputs moved to
+      Step 3a, D26.)
+- [x] Docs: `vignettes/ac-setting-up.qmd` (full "Multi-objective Optimisation
+      (MOO)" subsection, `#sec-moo`, after Climate Options) and
+      `data-raw/manual/chapters/03-setting-up.qmd` (condensed bullet version):
+      options, cap of 3, `moo_time_limit`, shared constraints, priority = tab
+      order, meaning of `rel_tol`, min-set note (R2), N-fold runtime (R1),
+      Comparison unaffected (D21), prioritizr >= 9.0.1. User chose NO worked
+      example (config snippet only). The D30 column re-attachment is an
+      internal detail and is deliberately not documented.
+- [x] `NEWS.md` entry for MOO (0.1.9 "New features", above
+      `visible_objectiveOptions`).
+- [x] **Smoke test**: docs render check (see Progress log).
 
 ### Step 4 — Problem selector and per-problem MOO visualisations
 
@@ -665,5 +717,30 @@ panel (last problem as the display problem). No MOO Settings controls yet —
   (`p1Data()` uses `compare_id = active_id`, `lock_id = ""`). Combining all
   problems with `multi_problem()` is Step 3a. `fapply_ui_switches()` still
   shows/hides the unsuffixed `switch*` ids, which no-op under MOO (D23).
-- **Next: Step 3a** (multi-problem construction + solve path). Note for 3a:
-  `lock_id` already exists on `fdefine_problem()`; only `add_solver` remains.
+- 2026-12-02: D26 — user asked where the `rel_tol` input lives. Decision: move
+  the approach dropdown + N-1 `rel_tol` inputs from Step 3b to Step 3a so they
+  ship with the solve path that uses them. Step 3b is now docs + NEWS only.
+  `../shinyplanr_WestPacific/setup/3_setup_app.R` also updated with the MOO
+  options (`include_moo = FALSE`).
+- 2026-12-02: Step 3a reviewed and implemented. Review questions settled with
+  the user one at a time (D27 solve/display split, D28 autonumericInput
+  tolerances, D29 empty problem incl. all-zero targets, D22 version bump +
+  runtime guard). Added: `add_solver` on `fdefine_problem()`;
+  `R/fdefine_multi_problem.R` (`fbuild_moo_approach()`,
+  `fdefine_multi_problem()`); `solveObj` + column re-attachment in
+  `mod_2scenario_server()`; `fmoo_settings_tab_ui(id, Dict, options, N)` with
+  approach + N-1 tolerance inputs; `prioritizr (>= 9.0.1)` in `DESCRIPTION`.
+  Empirical checks passed (D8, D16 -- no cost-conflict error, climate-smart
+  sub-problems combine) and found D30 (solve returns the FIRST problem's
+  columns). `devtools::load_all()` clean; `devtools::test()`: 925 pass, 0
+  fail, 0 warn, 1 skip (pre-existing). No generated-template impact: nothing
+  under `inst/templates` references the changed functions, and
+  `include_moo = FALSE` output is unchanged (UI identity test still passes).
+  **Not yet done:** user smoke test with `golem::run_dev()`.
+- 2026-12-02: Step 3b implemented: MOO docs in the vignette and manual chapter
+  and a `NEWS.md` entry (no worked example, per user). Documented
+  `moo_time_limit` rule checked against `validate_config.R` /
+  `fdefine_multi_problem.R`. Only docs/NEWS changed (no R code), so no
+  generated-template impact.
+- **Next: user smoke test of Steps 2 and 3a, then Step 4** (problem selector
+  and per-problem MOO visualisations; confirm scope with the user first).

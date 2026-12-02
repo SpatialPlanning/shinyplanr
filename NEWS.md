@@ -54,6 +54,22 @@
   need to be updated -- add `antimeridian = TRUE` only if your region
   crosses the dateline.
 
+* Multi-objective optimisation (MOO) in the Scenario tab, using
+  `prioritizr::multi_problem()` with the hierarchical approach. It is entirely
+  opt-in via new optional `shinyplanr_options` keys: `include_moo` (default
+  `FALSE`), `moo_n_problems` (2 or 3), `moo_approach` (currently `"hier"`),
+  `moo_default_rel_tol` (default `0.05`) and `moo_time_limit` (default
+  `NULL`, no limit). When `include_moo = TRUE` the Scenario sidebar becomes
+  one tab per problem plus a "MOO Settings" tab. Each problem has its own
+  targets, cost layer, objective function and climate-smart settings;
+  lock-in/lock-out constraints are shared by all problems and set in the MOO
+  Settings tab, which also holds one tolerance input for each problem except
+  the last. Priority follows tab order, and the solution for the last
+  (lowest-priority) problem is shown. A hierarchical analysis takes roughly
+  N times as long as a single analysis. The Comparison tab is not affected.
+  `prioritizr` (>= 9.0.1) is now required. Existing `3_setup_app.R` scripts
+  do not need to be updated.
+
 * New optional `shinyplanr_options` key `visible_objectiveOptions` (default
   `FALSE`). When set `TRUE`, the objective function (`obj_func`) --
   previously fixed at deploy time -- is exposed as a live sidebar dropdown

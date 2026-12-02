@@ -389,6 +389,44 @@ direction = -1,        # -1 = low values are refugia
 refugiaTarget = 1
 ```
 
+#### Multi-objective Optimisation (MOO)
+
+By default the Scenario tab builds and solves a single planning problem. Set
+`include_moo = TRUE` to instead let app users define several problems (each
+with its own targets, cost layer, objective and climate-smart settings) and
+solve them together with a hierarchical multi-objective approach.
+
+```r
+include_moo = FALSE,         # TRUE turns on the multi-objective Scenario tab
+moo_n_problems = 2,          # Number of problems: 2 or 3
+moo_approach = "hier",       # Only "hier" (hierarchical) is available
+moo_default_rel_tol = 0.05,  # Initial tolerance between problems (0-1)
+moo_time_limit = NULL        # Optional solver time limit (whole seconds)
+```
+
+The `moo_*` options are only read when `include_moo = TRUE`.
+
+- **Layout:** the Scenario sidebar becomes one tab per problem plus a
+  "MOO Settings" tab. Each problem has its own targets, cost layer,
+  objective function and climate-smart settings.
+- **Shared constraints:** lock-in and lock-out areas are set once, in the
+  "MOO Settings" tab, and apply to every problem.
+- **Priority:** follows the tab order (Problem 1 is solved first and has the
+  highest priority).
+- **Tolerance:** the "MOO Settings" tab has one tolerance input (0-1) for each
+  problem except the last. A tolerance of 0.05 allows that problem's objective
+  to be up to 5% worse than its best possible value so the next problem can
+  improve. `moo_default_rel_tol` sets the initial value.
+- **Result:** a single solution, for the last (lowest-priority) problem. The
+  Targets, Cost, Climate, Details and Report outputs describe that problem.
+  Every problem needs at least one non-zero target.
+- **Runtime:** roughly N times a single analysis (more with climate-smart).
+  `moo_time_limit` must be a positive whole number of seconds, or `NULL`.
+- **Minimum set:** targets are hard constraints in every problem, so a
+  tolerance means "within x% of the optimal cost". Mixing Minimum set and
+  Minimum shortfall problems interacts in less obvious ways.
+- The Comparison tab is not affected. Requires *prioritizr* 9.0.1 or later.
+
 ### Running setup-app.R
 
 After configuring options:

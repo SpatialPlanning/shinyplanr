@@ -782,12 +782,21 @@ fmoo_problem_tab_ui <- function(id, Dict, options, problem_index) {
 
 #' Build the "MOO Settings" sidebar tab for the multi-objective UI
 #'
-#' Holds the settings shared by all problems. For now this is only the
-#' constraints (lock-in / lock-out checkboxes, unsuffixed ids
-#' \code{checkLI_*} / \code{checkLO_*}); prioritizr unions the locked
-#' constraints of every sub-problem, so they are set once here rather than per
-#' problem. The approach and tolerance (\code{rel_tol}) controls are added in
-#' a later step.
+#' Holds the settings shared by all problems:
+#' \itemize{
+#'   \item the approach dropdown (\code{moo_approach}; currently only
+#'     "Hierarchical"), initial value \code{options$moo_approach};
+#'   \item N - 1 tolerance inputs (\code{moo_rel_tol<i>}, i = 1..N-1): how much
+#'     worse (0-1) the objective of problem \code{i} may become to improve
+#'     problem \code{i + 1}. Initial value \code{options$moo_default_rel_tol}
+#'     (default 0.05). Built with \code{shinyWidgets::autonumericInput()} so
+#'     values outside 0-1 cannot be typed; a cleared box sends \code{NULL},
+#'     which the server replaces with the default;
+#'   \item the constraints (lock-in / lock-out checkboxes, unsuffixed ids
+#'     \code{checkLI_*} / \code{checkLO_*}); prioritizr unions the locked
+#'     constraints of every sub-problem, so they are set once here rather than
+#'     per problem.
+#' }
 #'
 #' The Constraints section is rendered at build time only when
 #' \code{options$include_lockedArea} is \code{TRUE} (no \code{shinyjs}
@@ -796,12 +805,17 @@ fmoo_problem_tab_ui <- function(id, Dict, options, problem_index) {
 #' @param id Character. Shiny module namespace ID (raw module id string).
 #' @param Dict Data frame. Feature dictionary.
 #' @param options List. App options (from the deployment config).
+#' @param N Integer. Number of problems (2 or 3); N - 1 tolerance inputs are
+#'   created.
 #'
 #' @return A \code{shiny::tabPanel}.
 #'
 #' @noRd
 #'
-fmoo_settings_tab_ui <- function(id, Dict, options) {
+fmoo_settings_tab_ui <- function(id, Dict, options, N) {
+  ns <- shiny::NS(id)
+  default_rel_tol <- options$moo_default_rel_tol %||% 0.05
+
   check_lockIn <- fcreate_check(
     id,
     Dict,
@@ -820,6 +834,39 @@ fmoo_settings_tab_ui <- function(id, Dict, options) {
   shiny::tabPanel(
     title = "MOO Settings",
     value = "moo_settings",
+    shiny::h2("Approach"),
+    shiny::selectInput(
+      inputId = ns("moo_approach"),
+      label = NULL,
+      choices = c("Hierarchical" = "hier"),
+      selected = options$moo_approach %||% "hier"
+    ),
+    shiny::p(
+      "Problems are solved in tab order: Problem 1 has the highest priority and ",
+      "is solved first. The result shown is the solution to the last problem."
+    ),
+    shiny::h3("Tolerances"),
+    shiny::p(
+      "How much worse (0-1) the objective of a problem may become so that the ",
+      "next problem can be improved. 0 allows no loss; 0.1 allows up to 10% worse."
+    ),
+    purrr::map(
+      seq_len(N - 1),
+      \(i) {
+        shinyWidgets::autonumericInput(
+          inputId = ns(paste0("moo_rel_tol", i)),
+          label = paste0("Tolerance after solving Problem ", i),
+          value = default_rel_tol,
+          minimumValue = 0,
+          maximumValue = 1,
+          decimalPlaces = 2,
+          emptyInputBehavior = "null",
+          align = "left",
+          width = "50%"
+        )
+      }
+    ),
+    shiny::hr(style = "border-top: 1px solid #000000;"),
     if (isTRUE(options$include_lockedArea)) {
       shiny::div(
         shiny::h2("Constraints"),
