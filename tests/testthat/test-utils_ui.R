@@ -777,3 +777,37 @@ test_that("create_fancy_dropdown() does not error when Dict$category is an order
     )
   )
 })
+
+# ---------------------------------------------------------------------------
+# fobjective_options_ui()
+# ---------------------------------------------------------------------------
+
+test_that("fobjective_options_ui() names inputs with the suffix and preselects options$obj_func", {
+  ui <- shinyplanr:::fobjective_options_ui(
+    id = "mod1",
+    options = list(obj_func = "min_shortfall"),
+    suffix = "2"
+  )
+  html <- as.character(ui)
+
+  expect_match(html, 'id="mod1-obj_func2"', fixed = TRUE)
+  expect_match(html, 'id="mod1-budget2"', fixed = TRUE)
+  expect_match(html, 'id="mod1-objectiveBudgetPanel2"', fixed = TRUE)
+  expect_match(html, '<option value="min_shortfall" selected>', fixed = TRUE)
+  # budget panel starts hidden (shown by the server for min_shortfall)
+  expect_match(
+    html,
+    'id="mod1-objectiveBudgetPanel2" class="shinyjs-hide"',
+    fixed = TRUE
+  )
+})
+
+test_that("fobjective_options_ui() uses unsuffixed ids by default and falls back to min_set", {
+  html <- as.character(
+    shinyplanr:::fobjective_options_ui(id = "mod1", options = list())
+  )
+
+  expect_match(html, 'id="mod1-obj_func"', fixed = TRUE)
+  expect_match(html, 'id="mod1-budget"', fixed = TRUE)
+  expect_match(html, '<option value="min_set" selected>', fixed = TRUE)
+})

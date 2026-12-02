@@ -114,6 +114,12 @@ shinyplanr_options <- list(
   #                  fixed budget (set as a % of the total cost layer).
   #                  Only use this when you have a hard budget constraint.
   obj_func = "min_set", # "min_set" or "min_shortfall"
+  # visible_objectiveOptions: when FALSE (default), obj_func above is fixed at
+  # deploy time and never shown to app users. Set TRUE to expose an objective
+  # dropdown (Minimum set / Minimum shortfall) in the sidebar (in both the
+  # Scenario and Comparison tabs), with a budget input shown only for Minimum
+  # shortfall. obj_func above then sets the initial selection.
+  visible_objectiveOptions = FALSE,
 
   ## CRS
   cCRS = "{crs}",

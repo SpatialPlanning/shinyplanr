@@ -364,6 +364,19 @@ How targets are presented to users:
 - `"min_shortfall"`: Minimise shortfall within a budget (shows budget input)
 - `"min_set"`: Find minimum cost solution meeting all targets
 
+By default, `obj_func` is fixed at deploy time and app users cannot change it.
+Set `visible_objectiveOptions = TRUE` to instead show an objective dropdown
+(Minimum set / Minimum shortfall) in the sidebar of both the Scenario and
+Comparison tabs. The `obj_func` value set above is used as the initial
+selection. The budget input is shown only while Minimum shortfall is
+selected. In the Comparison tab, each scenario panel gets its own independent
+objective and budget.
+
+```r
+obj_func = "min_set",
+visible_objectiveOptions = FALSE
+```
+
 #### Climate Options
 
 If climate data is available:

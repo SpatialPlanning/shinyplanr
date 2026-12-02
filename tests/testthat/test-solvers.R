@@ -924,3 +924,97 @@ test_that("fdefine_problem() uses input$climate_change<compare_id> to pick the a
   expect_true(feature_approach_called)
   expect_false(cpa_approach_called)
 })
+
+# ---------------------------------------------------------------------------
+# fdefine_problem() — visible_objectiveOptions: input overrides options
+# ---------------------------------------------------------------------------
+
+test_that("fdefine_problem() prefers input$obj_func<suffix> over options$obj_func", {
+  raw_sf <- make_test_sf()
+  targets <- data.frame(feature = "feature_A", target = 0.5)
+  options <- list(obj_func = "min_set", climate_change = 0L)
+  input <- list(
+    costid1 = "Cost_Area",
+    climateid1 = "NA",
+    obj_func1 = "min_shortfall",
+    budget1 = 50 # read from budget<suffix>
+  )
+
+  local_mocked_bindings(
+    runjs = function(...) invisible(NULL),
+    .package = "shinyjs"
+  )
+  local_mocked_bindings(
+    shinyalert = function(...) invisible(NULL),
+    .package = "shinyalert"
+  )
+
+  prob <- shinyplanr:::fdefine_problem(
+    targets = targets,
+    raw_sf = raw_sf,
+    options = options,
+    input = input,
+    name_check = "sli1_",
+    clim_input = "NA",
+    compare_id = "1"
+  )
+
+  expect_s3_class(prob$objective, "MinimumShortfallObjective")
+})
+
+test_that("fdefine_problem() can override min_shortfall with min_set from input$obj_func", {
+  raw_sf <- make_test_sf()
+  targets <- data.frame(feature = "feature_A", target = 0.5)
+  options <- list(obj_func = "min_shortfall", climate_change = 0L)
+  input <- list(costid = "Cost_Area", climateid = "NA", obj_func = "min_set")
+
+  local_mocked_bindings(
+    runjs = function(...) invisible(NULL),
+    .package = "shinyjs"
+  )
+  local_mocked_bindings(
+    shinyalert = function(...) invisible(NULL),
+    .package = "shinyalert"
+  )
+
+  prob <- shinyplanr:::fdefine_problem(
+    targets = targets,
+    raw_sf = raw_sf,
+    options = options,
+    input = input,
+    name_check = "sli_",
+    clim_input = "NA",
+    compare_id = ""
+  )
+
+  expect_s3_class(prob$objective, "MinimumSetObjective")
+})
+
+test_that("fdefine_problem() falls back to options$obj_func when input$obj_func is NULL", {
+  raw_sf <- make_test_sf()
+  targets <- data.frame(feature = "feature_A", target = 0.5)
+  options <- list(obj_func = "min_shortfall", climate_change = 0L)
+  # No obj_func input -- mirrors the default visible_objectiveOptions = FALSE
+  input <- list(costid = "Cost_Area", climateid = "NA", budget = 50)
+
+  local_mocked_bindings(
+    runjs = function(...) invisible(NULL),
+    .package = "shinyjs"
+  )
+  local_mocked_bindings(
+    shinyalert = function(...) invisible(NULL),
+    .package = "shinyalert"
+  )
+
+  prob <- shinyplanr:::fdefine_problem(
+    targets = targets,
+    raw_sf = raw_sf,
+    options = options,
+    input = input,
+    name_check = "sli_",
+    clim_input = "NA",
+    compare_id = ""
+  )
+
+  expect_s3_class(prob$objective, "MinimumShortfallObjective")
+})

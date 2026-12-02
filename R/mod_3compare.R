@@ -189,43 +189,63 @@ mod_3compare_ui <- function(id, cfg) {
             dplyr::filter(.data$type == "Cost")
         ),
       ),
-      shinyjs::hidden(div(
-        id = ns("switchMinSet"),
-        shiny::h3("Minimum Set"),
-        shiny::p(
-          "This analysis will use the minimum set objective which aims to find the set of
-                 planning units that meets all targets for the smallest possible cost."
+      if (isTRUE(options$visible_objectiveOptions)) {
+        # Live per-scenario objective dropdown + dynamic budget (replaces the
+        # static switchMinSet / switchMinShortfall divs).
+        div(
+          shiny::h3("Objective Function"),
+          shiny::fluidRow(
+            shiny::column(
+              6,
+              fobjective_options_ui(id = id, options = options, suffix = "1")
+            ),
+            shiny::column(
+              6,
+              fobjective_options_ui(id = id, options = options, suffix = "2")
+            )
+          )
         )
-      )),
-      shinyjs::hidden(div(
-        id = ns("switchMinShortfall"),
-        shiny::h3("Choose a Budget"),
-        shiny::p(
-          "This analysis will use the minimum shortfall objective which aims to find the set of
+      } else {
+        shiny::tagList(
+          shinyjs::hidden(div(
+            id = ns("switchMinSet"),
+            shiny::h3("Minimum Set"),
+            shiny::p(
+              "This analysis will use the minimum set objective which aims to find the set of
+                 planning units that meets all targets for the smallest possible cost."
+            )
+          )),
+          shinyjs::hidden(div(
+            id = ns("switchMinShortfall"),
+            shiny::h3("Choose a Budget"),
+            shiny::p(
+              "This analysis will use the minimum shortfall objective which aims to find the set of
                  planning units that minimize the overall shortfall for the targets for as many features
                  as possible while staying within a fixed budget."
-        ),
-        shiny::br(),
-        shiny::p(
-          "Choose the total budget (% of cost layer) for your analysis."
-        ),
-        shiny::splitLayout(
-          shiny::numericInput(
-            inputId = ns("budget1"),
-            label = "Budget 1 (%)",
-            value = 30,
-            min = 0,
-            max = 100
-          ),
-          shiny::numericInput(
-            inputId = ns("budget2"),
-            label = "Budget 2 (%)",
-            value = 30,
-            min = 0,
-            max = 100
-          ),
-        ),
-      )),
+            ),
+            shiny::br(),
+            shiny::p(
+              "Choose the total budget (% of cost layer) for your analysis."
+            ),
+            shiny::splitLayout(
+              shiny::numericInput(
+                inputId = ns("budget1"),
+                label = "Budget 1 (%)",
+                value = 30,
+                min = 0,
+                max = 100
+              ),
+              shiny::numericInput(
+                inputId = ns("budget2"),
+                label = "Budget 2 (%)",
+                value = 30,
+                min = 0,
+                max = 100
+              ),
+            ),
+          ))
+        )
+      },
       if (isTRUE(options$include_climateChange)) {
         div(
           shiny::h2("3. Climate-smart"),
@@ -685,6 +705,11 @@ mod_3compare_server <- function(id, cfg, tab_visible = shiny::reactive(TRUE)) {
     # (no-op unless options$visible_climateOptions is TRUE) ----
     fsetup_climate_option_observers(options, input, suffix = "1")
     fsetup_climate_option_observers(options, input, suffix = "2")
+
+    # Show/hide each scenario's budget input from its live objective dropdown
+    # (no-op unless options$visible_objectiveOptions is TRUE) ----
+    fsetup_objective_option_observers(options, input, suffix = "1")
+    fsetup_objective_option_observers(options, input, suffix = "2")
 
     shiny::observeEvent(
       input$resetSlider,

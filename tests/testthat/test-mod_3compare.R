@@ -111,6 +111,40 @@ test_that("mod_3compare_ui() renders independent climate-options controls for bo
 })
 
 # ---------------------------------------------------------------------------
+# Objective function controls (visible_objectiveOptions)
+# ---------------------------------------------------------------------------
+
+test_that("mod_3compare_ui() renders the static objective divs and no objective dropdowns when visible_objectiveOptions is FALSE", {
+  cfg_obj <- cfg
+  cfg_obj$options <- modifyList(
+    cfg$options,
+    list(visible_objectiveOptions = FALSE)
+  )
+
+  html <- as.character(mod_3compare_ui(id = "test_obj_hidden", cfg = cfg_obj))
+  expect_match(html, "switchMinShortfall", fixed = TRUE)
+  expect_match(html, "switchMinSet", fixed = TRUE)
+  expect_false(grepl("obj_func1", html, fixed = TRUE))
+  expect_false(grepl("obj_func2", html, fixed = TRUE))
+})
+
+test_that("mod_3compare_ui() renders independent objective controls for both scenarios when visible_objectiveOptions is TRUE", {
+  cfg_obj <- cfg
+  cfg_obj$options <- modifyList(
+    cfg$options,
+    list(visible_objectiveOptions = TRUE)
+  )
+
+  html <- as.character(mod_3compare_ui(id = "test_obj_visible", cfg = cfg_obj))
+  expect_match(html, "obj_func1", fixed = TRUE)
+  expect_match(html, "obj_func2", fixed = TRUE)
+  expect_match(html, "budget1", fixed = TRUE)
+  expect_match(html, "budget2", fixed = TRUE)
+  expect_false(grepl("switchMinShortfall", html, fixed = TRUE))
+  expect_false(grepl("switchMinSet", html, fixed = TRUE))
+})
+
+# ---------------------------------------------------------------------------
 # Explore tab
 # ---------------------------------------------------------------------------
 

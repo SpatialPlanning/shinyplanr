@@ -37,16 +37,21 @@ fapply_ui_switches <- function(
   tab_log = NULL
 ) {
   # --- Objective function switches ---
-  if (options$obj_func == "min_shortfall") {
-    shinyjs::show(id = "switchMinShortfall")
-  } else {
-    shinyjs::hide(id = "switchMinShortfall")
-  }
+  # Skipped when options$visible_objectiveOptions is TRUE: the static divs are
+  # not rendered then (see fobjective_options_ui() /
+  # fsetup_objective_option_observers()).
+  if (!isTRUE(options$visible_objectiveOptions)) {
+    if (options$obj_func == "min_shortfall") {
+      shinyjs::show(id = "switchMinShortfall")
+    } else {
+      shinyjs::hide(id = "switchMinShortfall")
+    }
 
-  if (options$obj_func == "min_set") {
-    shinyjs::show(id = "switchMinSet")
-  } else {
-    shinyjs::hide(id = "switchMinSet")
+    if (options$obj_func == "min_set") {
+      shinyjs::show(id = "switchMinSet")
+    } else {
+      shinyjs::hide(id = "switchMinSet")
+    }
   }
 
   # --- Optional feature switches (no-op if element absent) ---
@@ -676,6 +681,52 @@ fsetup_climate_option_observers <- function(options, input, suffix = "") {
         shinyjs::hide(id = refugia_wrapper_id)
       } else {
         shinyjs::show(id = refugia_wrapper_id)
+      }
+    },
+    ignoreNULL = FALSE
+  )
+
+  invisible(NULL)
+}
+
+
+#' Set up the show/hide observer for the objective function budget input
+#'
+#' Wires the visibility behaviour for the panel built by
+#' \code{fobjective_options_ui()}: the budget input (inside
+#' \code{objectiveBudgetPanel<suffix>}) is shown only while "Minimum
+#' shortfall" is selected in the \code{obj_func<suffix>} dropdown.
+#'
+#' No-op (not registered) unless \code{options$visible_objectiveOptions} is
+#' \code{TRUE} -- the panel is never rendered in that case, so there is
+#' nothing to show/hide.
+#'
+#' @param options List of app options (from \code{load_config()}).
+#' @param input Shiny input object (from the enclosing \code{moduleServer}).
+#' @param suffix Character. Matches the suffix passed to
+#'   \code{fobjective_options_ui()}: \code{""} for the Scenario module,
+#'   \code{"1"} / \code{"2"} for the two Compare module panels.
+#'
+#' @return Invisibly \code{NULL}. Called for its side-effect of registering
+#'   a Shiny observer.
+#'
+#' @noRd
+#'
+fsetup_objective_option_observers <- function(options, input, suffix = "") {
+  if (!isTRUE(options$visible_objectiveOptions)) {
+    return(invisible(NULL))
+  }
+
+  obj_func_id <- paste0("obj_func", suffix)
+  panel_id <- paste0("objectiveBudgetPanel", suffix)
+
+  shiny::observeEvent(
+    input[[obj_func_id]],
+    {
+      if ((input[[obj_func_id]] %||% options$obj_func) == "min_shortfall") {
+        shinyjs::show(id = panel_id)
+      } else {
+        shinyjs::hide(id = panel_id)
       }
     },
     ignoreNULL = FALSE

@@ -54,6 +54,17 @@
   need to be updated -- add `antimeridian = TRUE` only if your region
   crosses the dateline.
 
+* New optional `shinyplanr_options` key `visible_objectiveOptions` (default
+  `FALSE`). When set `TRUE`, the objective function (`obj_func`) --
+  previously fixed at deploy time -- is exposed as a live sidebar dropdown
+  (Minimum set / Minimum shortfall) in both the Scenario and Comparison
+  tabs. A budget input is shown only while Minimum shortfall is selected. In
+  the Comparison tab, each scenario panel gets an independent objective
+  and budget (the static "Minimum Set" explanatory text is not shown in this
+  mode). `obj_func` sets the initial selection. Existing `3_setup_app.R`
+  scripts do not need to be updated -- add `visible_objectiveOptions = TRUE`
+  only if you want to enable this behaviour.
+
 * New optional `shinyplanr_options` key `visible_climateOptions` (default
   `FALSE`). When set `TRUE`, the climate-smart approach parameters
   (`climate_change`, `percentile`, `direction`, `refugiaTarget`) -- previously

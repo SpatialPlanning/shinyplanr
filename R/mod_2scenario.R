@@ -110,27 +110,35 @@ mod_2scenario_ui <- function(id, cfg) {
 
       # Define Objective Function -----
 
-      shinyjs::hidden(div(
-        id = ns("switchMinShortfall"),
-        shiny::h3("Choose a Budget"),
-        shiny::p(
-          "This analysis will use the minimum shortfall objective which aims to find the set of
+      if (isTRUE(options$visible_objectiveOptions)) {
+        # Live objective dropdown + dynamic budget (replaces the static div).
+        div(
+          shiny::h3("Objective Function"),
+          fobjective_options_ui(id = id, options = options, suffix = "")
+        )
+      } else {
+        shinyjs::hidden(div(
+          id = ns("switchMinShortfall"),
+          shiny::h3("Choose a Budget"),
+          shiny::p(
+            "This analysis will use the minimum shortfall objective which aims to find the set of
                  planning units that minimize the overall shortfall for the targets for as many features
                  as possible while staying within a fixed budget."
-        ),
-        shiny::br(),
-        shiny::p(
-          "Choose the total budget (% of cost layer) for your analysis."
-        ),
-        shiny::numericInput(
-          inputId = ns("budget"),
-          label = NULL,
-          value = 30,
-          min = 0,
-          max = 100,
-          width = "50%"
-        )
-      )),
+          ),
+          shiny::br(),
+          shiny::p(
+            "Choose the total budget (% of cost layer) for your analysis."
+          ),
+          shiny::numericInput(
+            inputId = ns("budget"),
+            label = NULL,
+            value = 30,
+            min = 0,
+            max = 100,
+            width = "50%"
+          )
+        ))
+      },
       shinyjs::hidden(div(
         id = ns("switchBoundaryPenalty"),
         shiny::h4("Boundary Penalty"),
@@ -468,6 +476,10 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     # Show/hide the climate-smart approach controls (no-op unless
     # options$visible_climateOptions is TRUE) ----
     fsetup_climate_option_observers(options, input, suffix = "")
+
+    # Show/hide the budget input from the live objective dropdown (no-op unless
+    # options$visible_objectiveOptions is TRUE) ----
+    fsetup_objective_option_observers(options, input, suffix = "")
 
     # Go back to the first tab and top of page when analyse is clicked.
     shiny::observeEvent(input$analyse, {

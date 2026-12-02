@@ -336,38 +336,40 @@ in `3_setup_app.R` to let end-users switch between `min_set` and
 `options$obj_func`. No dependency on MOO; fully functional and tested alone.
 **No `add_solver` here** (moved to Step 3a).
 
-- [ ] Add `visible_objectiveOptions = FALSE` (with explanatory comment in the
+- [x] Add `visible_objectiveOptions = FALSE` (with explanatory comment in the
       `visible_climateOptions` style) to `inst/templates/setup/3_setup_app.R`
       next to `obj_func`.
-- [ ] Add `fobjective_options_ui(id, options, suffix = "")` to `R/utils_ui.R`
+- [x] Add `fobjective_options_ui(id, options, suffix = "")` to `R/utils_ui.R`
       (D5): `obj_func<suffix>` selectInput + `budget<suffix>` numericInput
       (default 30, 0-100) in a wrapper that the server shows only for
       `min_shortfall`. Input ids must match what `fdefine_problem()` reads.
-- [ ] Add `fsetup_objective_option_observers(options, input, suffix = "")` to
+- [x] Add `fsetup_objective_option_observers(options, input, suffix = "")` to
       `R/utils_server.R` (no-op unless `visible_objectiveOptions`).
-- [ ] Update `mod_2scenario_ui()`: when `visible_objectiveOptions` is `TRUE`
+- [x] Update `mod_2scenario_ui()`: when `visible_objectiveOptions` is `TRUE`
       render `fobjective_options_ui(suffix = "")` and skip the static
       `switchMinShortfall` div; else unchanged. Update `fapply_ui_switches()`
       so it does not toggle `switchMinShortfall` in that mode (check
       `switchMinSet`, which exists only in `mod_3compare_ui()`).
-- [ ] Update `mod_3compare_ui()` the same way with suffixes `"1"` and `"2"`.
-- [ ] Wire `fsetup_objective_option_observers()` into `mod_2scenario_server()`
+- [x] Update `mod_3compare_ui()` the same way with suffixes `"1"` and `"2"`.
+- [x] Wire `fsetup_objective_option_observers()` into `mod_2scenario_server()`
       (suffix `""`) and `mod_3compare_server()` (suffixes `"1"`, `"2"`).
-- [ ] Update `R/fdefine_problem.R`: resolve
+- [x] Update `R/fdefine_problem.R`: resolve
       `obj_func <- input[[paste0("obj_func", compare_id)]] %||% options$obj_func`
       and use it in place of `options$obj_func` in both branches; update
       roxygen (mirror the climate-params docs block).
-- [ ] Anywhere else that reads `options$obj_func` to describe the run (search
+- [x] Anywhere else that reads `options$obj_func` to describe the run (search
       `obj_func` in `R/` and the report templates) must use the resolved value.
-- [ ] Update `data-raw/build_stub_sysdata.R` (stub option) for consistency.
-- [ ] Tests: UI renders the dropdown/budget when `visible_objectiveOptions` is
+- [x] Update `data-raw/build_stub_sysdata.R` (stub option) for consistency.
+      (`R/sysdata.rda` NOT regenerated: all reads use `isTRUE()`/`%||%`.)
+- [x] Tests: UI renders the dropdown/budget when `visible_objectiveOptions` is
       `TRUE` and the static div otherwise; `fdefine_problem()` picks
       `min_shortfall` from `input$obj_func<suffix>` over `options$obj_func`;
       budget read from `budget<suffix>`.
-- [ ] Docs: `vignettes/ac-setting-up.qmd` + `data-raw/manual/chapters/
+- [x] Docs: `vignettes/ac-setting-up.qmd` + `data-raw/manual/chapters/
       03-setting-up.qmd` ("Objective Function" section, mirror "Climate
       Options"); `NEWS.md` entry.
-- [ ] **Smoke test**: `devtools::load_all()`, `devtools::test()`, then invite
+- [ ] **Smoke test** (load_all + test suite done; manual `golem::run_dev()`
+      check by the user still pending): `devtools::load_all()`, `devtools::test()`, then invite
       the user to run `golem::run_dev()` and confirm (a) default behaves exactly
       as before; (b) `TRUE` shows the live dropdown, the budget appears only for
       min_shortfall, and the solved objective changes; (c) Compare works for
@@ -571,3 +573,7 @@ panel (last problem as the display problem). No MOO Settings controls yet —
 
 - 2026-12-02: Plan reviewed against the code and revised (see Section 7).
   Implementation not started.
+- 2026-12-02: Step 1 (`visible_objectiveOptions`) implemented. `load_all()`
+  clean and the full test suite passes. Compare, in live mode, drops the static
+  "Minimum Set" explainer (user-approved) and shows per-scenario dropdown +
+  dynamic budget. Pending: user smoke test via `golem::run_dev()`.

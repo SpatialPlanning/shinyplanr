@@ -214,7 +214,7 @@ The *prioritizr* R package [@hanson2025prioritizr] provides a flexible interface
 
 ::: {.callout-tip}
 ## In shinyplanr
-The objective function is set by the deployer in `setup/3_setup_app.R` (`obj_func = "min_set"` or `"min_shortfall"`). Users see the effect through the presence or absence of a budget slider in the Scenario tab. See [Setting Up](ac-setting-up.html#sec-setup-app) for configuration details.
+The objective function is set by the deployer in `setup/3_setup_app.R` (`obj_func = "min_set"` or `"min_shortfall"`). By default users see the effect through the presence or absence of a budget slider in the Scenario tab; if the deployer sets `visible_objectiveOptions = TRUE`, users can instead choose the objective themselves from a dropdown. See [Setting Up](ac-setting-up.html#sec-setup-app) for configuration details.
 :::
 
 ## Climate-Smart Spatial Planning {#sec-climate-smart}

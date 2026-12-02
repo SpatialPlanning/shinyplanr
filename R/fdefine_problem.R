@@ -14,11 +14,16 @@
 #' @param options List. App-level options (from the deployment config), including
 #'   \code{obj_func} (\code{"min_set"} or \code{"min_shortfall"}),
 #'   \code{climate_change} (integer, 0–3), \code{percentile},
-#'   \code{direction}, and \code{refugiaTarget}. These four climate-smart
-#'   parameters are used as the fallback whenever the corresponding Shiny
-#'   input is \code{NULL} -- see \code{input} below.
+#'   \code{direction}, and \code{refugiaTarget}. \code{obj_func} and the four
+#'   climate-smart parameters are used as the fallback whenever the
+#'   corresponding Shiny input is \code{NULL} -- see \code{input} below.
 #' @param input Shiny input object. Used to read cost, climate, budget, and
-#'   lock-in/lock-out input values. When \code{options$visible_climateOptions}
+#'   lock-in/lock-out input values. When \code{options$visible_objectiveOptions}
+#'   is \code{TRUE}, the objective function (\code{obj_func<compare_id>}) and
+#'   budget (\code{budget<compare_id>}) are rendered as live sidebar controls
+#'   (see \code{fobjective_options_ui()}) and \code{input$obj_func<compare_id>}
+#'   takes precedence over \code{options$obj_func} (via the \code{\%||\%}
+#'   fallback operator). When \code{options$visible_climateOptions}
 #'   is \code{TRUE}, the climate-smart parameters (\code{climate_change},
 #'   \code{percentile}, \code{direction}, \code{refugiaTarget}, each suffixed
 #'   with \code{compare_id}) are rendered as live sidebar controls (see
@@ -217,7 +222,12 @@ fdefine_problem <- function(
 
   ## Set Objective Functions -----------------------------------------------------
 
-  if (options$obj_func == "min_set") {
+  # Prefer the live objective dropdown (rendered only when
+  # options$visible_objectiveOptions is TRUE -- see fobjective_options_ui()),
+  # falling back to the fixed deploy-time value otherwise.
+  obj_func <- input[[paste0("obj_func", compare_id)]] %||% options$obj_func
+
+  if (obj_func == "min_set") {
     p1 <- prioritizr::problem(
       x = p_dat,
       features = targets$feature, # targets ensures the features are in the correct order
@@ -227,7 +237,7 @@ fdefine_problem <- function(
       prioritizr::add_relative_targets(targets$target) %>%
       prioritizr::add_binary_decisions() %>%
       prioritizr::add_default_solver(verbose = TRUE)
-  } else if (options$obj_func == "min_shortfall") {
+  } else if (obj_func == "min_shortfall") {
     # Calculate total value of current cost layer.
     # Note: fdefine_problem() is called inside solution(), which is bound to
     # input$analyse. total_cost is therefore already only recalculated when the

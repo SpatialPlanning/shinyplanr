@@ -127,6 +127,41 @@ test_that("mod_2scenario_ui() renders climate-options controls when visible_clim
   expect_match(html, "refugiaTarget", fixed = TRUE)
 })
 
+test_that("mod_2scenario_ui() renders the static budget div and no objective dropdown when visible_objectiveOptions is FALSE", {
+  cfg_obj <- cfg
+  cfg_obj$options <- modifyList(
+    cfg$options,
+    list(visible_objectiveOptions = FALSE)
+  )
+
+  html <- as.character(mod_2scenario_ui(id = "test_obj_hidden", cfg = cfg_obj))
+  expect_match(html, "switchMinShortfall", fixed = TRUE)
+  expect_false(grepl("obj_func", html, fixed = TRUE))
+  expect_false(grepl("objectiveBudgetPanel", html, fixed = TRUE))
+})
+
+test_that("mod_2scenario_ui() renders the objective dropdown and a single budget input when visible_objectiveOptions is TRUE", {
+  cfg_obj <- cfg
+  cfg_obj$options <- modifyList(
+    cfg$options,
+    list(visible_objectiveOptions = TRUE)
+  )
+
+  html <- as.character(mod_2scenario_ui(id = "test_obj_visible", cfg = cfg_obj))
+  expect_match(html, "test_obj_visible-obj_func", fixed = TRUE)
+  expect_match(html, "objectiveBudgetPanel", fixed = TRUE)
+  expect_match(html, "Minimum shortfall", fixed = TRUE)
+  # The static budget div is skipped so there is only ever one budget input.
+  expect_false(grepl("switchMinShortfall", html, fixed = TRUE))
+  expect_equal(
+    lengths(regmatches(
+      html,
+      gregexpr('id="test_obj_visible-budget"', html, fixed = TRUE)
+    )),
+    1L
+  )
+})
+
 # ---------------------------------------------------------------------------
 # Server tests
 # ---------------------------------------------------------------------------

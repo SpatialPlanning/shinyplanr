@@ -112,6 +112,7 @@ options <- list(
   visible_climateOptions = FALSE,
   include_lockedArea = FALSE,
   obj_func = "min_set",
+  visible_objectiveOptions = FALSE,
   cCRS = "ESRI:54009"
 )
 

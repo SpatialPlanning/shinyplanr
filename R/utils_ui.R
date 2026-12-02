@@ -520,3 +520,66 @@ fclimate_options_ui <- function(id, options, suffix = "") {
     )
   )
 }
+
+
+#' Build the objective function controls (objective dropdown and budget)
+#'
+#' Renders the objective function selector (\code{obj_func<suffix>}) and the
+#' budget input (\code{budget<suffix>}) as Shiny inputs, for use when
+#' \code{options$visible_objectiveOptions} is \code{TRUE}. When this option is
+#' \code{FALSE} (the default), the objective stays fixed at the deploy-time
+#' \code{options$obj_func} value and this UI is never rendered (the static
+#' \code{switchMinShortfall} / \code{switchMinSet} divs are used instead).
+#'
+#' The budget input is wrapped in \code{shinyjs::hidden()}: it is shown by the
+#' server only while "Minimum shortfall" is selected (see
+#' \code{fsetup_objective_option_observers()} in \code{utils_server.R}). The
+#' input ids match what \code{fdefine_problem()} reads
+#' (\code{obj_func<compare_id>} and \code{budget<compare_id>}).
+#'
+#' @param id Character. Shiny module namespace ID (the raw module id string,
+#'   matching the convention used by \code{create_fancy_dropdown()}).
+#' @param options List. App options (from the deployment config); the
+#'   dropdown's initial value is \code{options$obj_func}.
+#' @param suffix Character. Appended to each input ID: \code{""} for the
+#'   Scenario module, \code{"1"} / \code{"2"} for the two Compare module
+#'   panels. Default \code{""}.
+#'
+#' @return A Shiny tag (\code{div}) containing the dropdown and budget input.
+#'
+#' @noRd
+#'
+fobjective_options_ui <- function(id, options, suffix = "") {
+  shiny::div(
+    shiny::selectInput(
+      inputId = shiny::NS(namespace = id, id = paste0("obj_func", suffix)),
+      label = NULL,
+      choices = c(
+        "Minimum set" = "min_set",
+        "Minimum shortfall" = "min_shortfall"
+      ),
+      selected = options$obj_func %||% "min_set"
+    ),
+    shinyjs::hidden(
+      shiny::div(
+        id = shiny::NS(
+          namespace = id,
+          id = paste0("objectiveBudgetPanel", suffix)
+        ),
+        shiny::p(
+          "Minimum shortfall minimises the overall shortfall for the targets
+           while staying within a fixed budget. Choose the total budget (% of
+           cost layer) for your analysis."
+        ),
+        shiny::numericInput(
+          inputId = shiny::NS(namespace = id, id = paste0("budget", suffix)),
+          label = NULL,
+          value = 30,
+          min = 0,
+          max = 100,
+          width = "50%"
+        )
+      )
+    )
+  )
+}
