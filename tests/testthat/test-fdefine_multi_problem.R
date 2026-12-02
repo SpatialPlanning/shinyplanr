@@ -118,6 +118,28 @@ test_that("fbuild_moo_approach() adds the hierarchical approach", {
   expect_s3_class(out$approach, "HierarchicalApproach")
 })
 
+test_that("fbuild_moo_approach() passes priority through to add_hier_approach()", {
+  p <- function(f) {
+    prioritizr::problem(make_moo_sf(), c(f, "feature_B"), "Cost_Area") %>%
+      prioritizr::add_min_set_objective() %>%
+      prioritizr::add_relative_targets(0.5) %>%
+      prioritizr::add_binary_decisions()
+  }
+  mp <- prioritizr::multi_problem(p("feature_A"), p("feature_C"))
+
+  default <- shinyplanr:::fbuild_moo_approach(mp, "hier", rel_tol = 0.2)
+  flipped <- shinyplanr:::fbuild_moo_approach(
+    mp,
+    "hier",
+    rel_tol = 0.2,
+    priority = c(1, 2)
+  )
+
+  # Default (NULL) = problem order; explicit priority is recorded as given
+  expect_equal(as.numeric(default$approach$get_data("priority")), c(2, 1))
+  expect_equal(as.numeric(flipped$approach$get_data("priority")), c(1, 2))
+})
+
 test_that("fbuild_moo_approach() errors on an unknown approach", {
   expect_error(
     shinyplanr:::fbuild_moo_approach(list(), "nope", rel_tol = 0.1),
@@ -180,6 +202,55 @@ test_that("fdefine_multi_problem() supports three problems", {
   )$result
 
   expect_length(mp$problems, 3L)
+})
+
+test_that("fdefine_multi_problem() rejects priorities that are not a permutation of 1..N with ONE alert", {
+  for (bad in list(c(1, 1), c(1, 3), c(0, 1), c(1, NA), 1)) {
+    out <- with_moo_mocks(
+      shinyplanr:::fdefine_multi_problem(
+        make_moo_sf(),
+        moo_options(),
+        moo_input(),
+        make_moo_dict_min(),
+        N = 2,
+        rel_tol = 0.05,
+        priority = bad
+      )
+    )
+    expect_null(out$result)
+    expect_equal(out$n_alerts, 1L)
+  }
+})
+
+test_that("fdefine_multi_problem() inverts the user priority for prioritizr (1 = solved first)", {
+  build <- function(priority) {
+    with_moo_mocks(
+      shinyplanr:::fdefine_multi_problem(
+        make_moo_sf(),
+        moo_options(),
+        moo_input(),
+        make_moo_dict_min(),
+        N = 2,
+        rel_tol = 0.05,
+        priority = priority
+      )
+    )$result
+  }
+  # Default: problem 1 first -> prioritizr priority c(2, 1)
+  expect_equal(
+    as.numeric(build(c(1L, 2L))$approach$get_data("priority")),
+    c(2, 1)
+  )
+  # Problem 2 first -> prioritizr priority c(1, 2)
+  expect_equal(
+    as.numeric(build(c(2L, 1L))$approach$get_data("priority")),
+    c(1, 2)
+  )
+  # Both orders still combine and solve
+  soln <- with_moo_mocks(
+    shinyplanr:::fsolve_with_log(build(c(2L, 1L)), "Cost_Area")
+  )$result
+  expect_s3_class(soln$solution, "sf")
 })
 
 test_that("fdefine_multi_problem() shows ONE alert naming every empty problem and returns NULL", {

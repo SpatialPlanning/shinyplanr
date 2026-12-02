@@ -780,18 +780,68 @@ fmoo_problem_tab_ui <- function(id, Dict, options, problem_index) {
 }
 
 
+#' One-line summary of a problem's objective and cost layer
+#'
+#' Shown at the top of the MOO Settings tab so the user can see each problem's
+#' set-up next to its priority. Pure function (no reactive context) so it can
+#' be unit tested.
+#'
+#' @param obj_func Character. \code{"min_set"} or \code{"min_shortfall"}
+#'   (\code{NULL} is treated as \code{"min_set"}).
+#' @param budget Numeric. Budget (percent); only shown for
+#'   \code{"min_shortfall"}.
+#' @param cost_id Character. Cost column name (\code{nameVariable} in Dict).
+#' @param Dict Data frame. Feature dictionary, used for the cost label.
+#'
+#' @return A single character string.
+#'
+#' @noRd
+#'
+fmoo_problem_summary <- function(obj_func, budget, cost_id, Dict) {
+  obj_txt <- if (identical(obj_func, "min_shortfall")) {
+    paste0(
+      "Minimum shortfall",
+      if (!is.null(budget) && !is.na(budget)) {
+        paste0(" (budget ", budget, "%)")
+      }
+    )
+  } else {
+    "Minimum set"
+  }
+
+  cost_txt <- NULL
+  if (!is.null(cost_id) && length(cost_id) == 1 && !is.na(cost_id)) {
+    cost_txt <- Dict %>%
+      dplyr::filter(.data$nameVariable == cost_id) %>%
+      dplyr::pull("nameCommon")
+    cost_txt <- if (length(cost_txt) == 0) cost_id else cost_txt[[1]]
+  }
+
+  paste0(
+    "Objective: ",
+    obj_txt,
+    if (!is.null(cost_txt)) paste0("; cost: ", cost_txt)
+  )
+}
+
+
 #' Build the "MOO Settings" sidebar tab for the multi-objective UI
 #'
 #' Holds the settings shared by all problems:
 #' \itemize{
 #'   \item the approach dropdown (\code{moo_approach}; currently only
 #'     "Hierarchical"), initial value \code{options$moo_approach};
-#'   \item N - 1 tolerance inputs (\code{moo_rel_tol<i>}, i = 1..N-1): how much
-#'     worse (0-1) the objective of problem \code{i} may become to improve
-#'     problem \code{i + 1}. Initial value \code{options$moo_default_rel_tol}
-#'     (default 0.05). Built with \code{shinyWidgets::autonumericInput()} so
-#'     values outside 0-1 cannot be typed; a cleared box sends \code{NULL},
-#'     which the server replaces with the default;
+#'   \item one block per problem: a live summary of its objective and cost
+#'     layer (\code{textOutput} \code{moo_summary<i>}, filled by the server)
+#'     and its priority dropdown (\code{moo_priority<i>}, choices 1..N, 1 =
+#'     solved first, default \code{i} = tab order);
+#'   \item N - 1 tolerance inputs (\code{moo_rel_tol<k>}, k = 1..N-1), indexed
+#'     by solve (priority) position: how much worse (0-1) the objective of the
+#'     k-th solved problem may become to improve the next. Initial value
+#'     \code{options$moo_default_rel_tol} (default 0.05). Built with
+#'     \code{shinyWidgets::autonumericInput()} so values outside 0-1 cannot be
+#'     typed; a cleared box sends \code{NULL}, which the server replaces with
+#'     the default;
 #'   \item the constraints (lock-in / lock-out checkboxes, unsuffixed ids
 #'     \code{checkLI_*} / \code{checkLO_*}); prioritizr unions the locked
 #'     constraints of every sub-problem, so they are set once here rather than
@@ -842,8 +892,34 @@ fmoo_settings_tab_ui <- function(id, Dict, options, N) {
       selected = options$moo_approach %||% "hier"
     ),
     shiny::p(
-      "Problems are solved in tab order: Problem 1 has the highest priority and ",
-      "is solved first. The result shown is the solution to the last problem."
+      "Problems are solved in priority order: priority 1 is solved first. ",
+      "The result shown is the solution to the lowest-priority (last solved) problem."
+    ),
+    shiny::h3("Problems and priorities"),
+    purrr::map(
+      seq_len(N),
+      \(i) {
+        shiny::div(
+          shiny::strong(paste0("Problem ", i)),
+          shiny::br(),
+          shiny::textOutput(ns(paste0("moo_summary", i)), inline = TRUE),
+          shiny::selectInput(
+            inputId = ns(paste0("moo_priority", i)),
+            label = "Priority (1 = solved first)",
+            choices = seq_len(N),
+            selected = i,
+            width = "50%"
+          )
+        )
+      }
+    ),
+    shiny::p(
+      shiny::em(
+        "Targets (Minimum set) and budgets (Minimum shortfall) of every ",
+        "problem apply in every stage, so the combined problems must be ",
+        "jointly feasible. Tolerances only relax the objective of a problem ",
+        "that has already been solved."
+      )
     ),
     shiny::h3("Tolerances"),
     shiny::p(
@@ -855,7 +931,11 @@ fmoo_settings_tab_ui <- function(id, Dict, options, N) {
       \(i) {
         shinyWidgets::autonumericInput(
           inputId = ns(paste0("moo_rel_tol", i)),
-          label = paste0("Tolerance after solving Problem ", i),
+          label = paste0(
+            "Tolerance after solving the priority ",
+            i,
+            " problem"
+          ),
           value = default_rel_tol,
           minimumValue = 0,
           maximumValue = 1,

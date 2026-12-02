@@ -537,21 +537,28 @@ problem's sliders. The Run Analysis button is available on every tab.
 constraints of all problems for each analysis). They are only shown when
 `include_lockedArea = TRUE`.
 
-**Priority and tolerance.** Priority follows the tab order: Problem 1 has the
-highest priority and is solved first, and the last problem has the lowest
-priority. The "MOO Settings" tab has one tolerance input for each problem
-except the last ("Tolerance after solving Problem 1", and so on), between 0
-and 1. A tolerance of 0 means a problem's objective may not be degraded at
-all to help the next problem; 0.05 allows it to be up to 5% worse than its
-best possible value. `moo_default_rel_tol` sets the initial value of these
-inputs. Clearing an input falls back to `moo_default_rel_tol`.
+**Priority and tolerance.** The "MOO Settings" tab lists each problem with a
+one-line summary of its objective function (and budget) and cost layer,
+followed by a "Priority" dropdown. Priority 1 is solved first (highest
+priority) and priority N is solved last (lowest priority). By default the
+priorities follow the tab order, so Problem 1 has priority 1. Each problem
+needs a unique priority from 1 to N; otherwise the analysis is not run and an
+alert asks the user to fix them. The tab also has one tolerance input for each
+problem except the last, between 0 and 1. Tolerances are indexed by priority
+position, not problem number: "Tolerance after solving the priority 1
+problem" applies to whichever problem currently has priority 1. A tolerance
+of 0 means a problem's objective may not be degraded at all to help the next
+problem; 0.05 allows it to be up to 5% worse than its best possible value.
+`moo_default_rel_tol` sets the initial value of these inputs. Clearing an
+input falls back to `moo_default_rel_tol`.
 
 **What is shown.** The hierarchical approach returns a single solution: the
-one for the last (lowest-priority) problem, after the earlier problems have
-been solved and constrained within their tolerances. The Targets, Cost,
-Climate, Details and Report outputs describe this last problem. Every
-problem must have at least one feature with a non-zero target; otherwise the
-analysis is not run and an alert names the empty problem(s).
+one for the lowest-priority (last solved) problem, after the earlier problems
+have been solved and constrained within their tolerances. The Targets, Cost,
+Climate, Details and Report outputs describe this problem, and follow the
+priority settings at the time Run Analysis is clicked. Every problem must have
+at least one feature with a non-zero target; otherwise the analysis is not run
+and an alert names the empty problem(s).
 
 ::: callout-important
 ## Runtime
@@ -563,12 +570,17 @@ seconds, or `NULL` for no limit.
 :::
 
 ::: callout-note
-## Minimum set and tolerance
-With the Minimum set objective, the feature targets are hard constraints in
-every problem's solve and the objective is cost, so a tolerance means
-"within x% of the optimal cost". Mixing Minimum set and Minimum shortfall
-problems (which use a budget) interacts in less obvious ways, so check the
-results carefully when you mix them.
+## Minimum set, budgets and tolerance
+With the hierarchical approach, the targets of every Minimum set problem and
+the budget of every Minimum shortfall problem are hard constraints in *every*
+stage of the analysis, so the combined problems must be jointly feasible. A
+tolerance only relaxes the objective *value* of a problem that has already
+been solved. For example, a Minimum set problem that needs 30.01% of the total
+cost to meet its targets cannot be combined with a Minimum shortfall problem
+with a 30% budget, whatever the tolerance. Changing the priorities does not
+cure this, because both problems still apply in every stage; it only changes
+which objective is protected and which solution is shown. If the analysis
+reports that no solution can be found, raise the budget or lower the targets.
 :::
 
 The Comparison tab is not affected by `include_moo`. MOO requires

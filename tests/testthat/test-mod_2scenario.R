@@ -350,7 +350,7 @@ test_that("mod_2scenario_ui() renders the approach dropdown and N-1 tolerance in
       expect_match(html, paste0("m-moo_rel_tol", i), fixed = TRUE)
       expect_match(
         html,
-        paste0("Tolerance after solving Problem ", i),
+        paste0("Tolerance after solving the priority ", i, " problem"),
         fixed = TRUE
       )
     }
@@ -360,6 +360,45 @@ test_that("mod_2scenario_ui() renders the approach dropdown and N-1 tolerance in
     expect_match(html, '"maximumValue":"1"|"maximumValue":1', perl = TRUE)
     expect_match(html, "0.1", fixed = TRUE)
   }
+})
+
+test_that("mod_2scenario_ui() renders a summary and a priority dropdown per problem in MOO Settings", {
+  for (n in c(2, 3)) {
+    html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(n)))
+    for (i in seq_len(n)) {
+      expect_equal(
+        count_matches(paste0('id="m-moo_summary', i, '"'), html),
+        1L
+      )
+      expect_equal(
+        count_matches(paste0('id="m-moo_priority', i, '"'), html),
+        1L
+      )
+    }
+    expect_false(grepl(paste0("moo_priority", n + 1), html, fixed = TRUE))
+    expect_match(html, "jointly feasible", fixed = TRUE)
+  }
+})
+
+test_that("fmoo_problem_summary() labels the objective and cost layer", {
+  dict <- data.frame(
+    nameVariable = c("cost_area", "cost_other"),
+    nameCommon = c("Area cost", "Other cost")
+  )
+  expect_equal(
+    fmoo_problem_summary("min_set", 30, "cost_area", dict),
+    "Objective: Minimum set; cost: Area cost"
+  )
+  expect_equal(
+    fmoo_problem_summary("min_shortfall", 30, "cost_other", dict),
+    "Objective: Minimum shortfall (budget 30%); cost: Other cost"
+  )
+  # Unknown cost falls back to the raw id; missing inputs are tolerated
+  expect_match(fmoo_problem_summary("min_set", NULL, "zzz", dict), "cost: zzz")
+  expect_equal(
+    fmoo_problem_summary(NULL, NULL, NULL, dict),
+    "Objective: Minimum set"
+  )
 })
 
 test_that("mod_2scenario_ui() tolerance inputs default to 0.05 when moo_default_rel_tol is absent", {
@@ -451,8 +490,8 @@ test_that("mod_2scenario_server() under MOO reads targets from the active (last)
     mod_2scenario_server,
     args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
     {
-      # Problem 1 and problem 2 have different targets; active_id is the last
-      # problem ("2"), so only sli2_* should drive targetData().
+      # Problem 1 and problem 2 have different targets; before any analysis
+      # active_id is the last problem ("2"), so only sli2_* drives targetData().
       session$setInputs(
         tabs = "1",
         costid1 = "cost_area",
@@ -479,6 +518,82 @@ test_that("mod_2scenario_server() under MOO reads targets from the active (last)
   )
 })
 
+test_that("mod_2scenario_server() under MOO makes active_id follow the lowest-priority problem on Run", {
+  cfg_moo <- make_moo_cfg(3, include_climateChange = FALSE)
+  local_mocked_bindings(fdefine_multi_problem = function(...) NULL)
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      expect_equal(active_id(), "3")
+
+      # Problem 2 is given the lowest priority (3 = solved last)
+      session$setInputs(
+        tabs = "1",
+        moo_priority1 = "1",
+        moo_priority2 = "3",
+        moo_priority3 = "2",
+        sli1_feature_A = 10,
+        sli2_feature_A = 55,
+        sli3_feature_A = 20,
+        analyse = 1
+      )
+      expect_equal(active_id(), "2")
+      expect_equal(
+        targetData()$target[targetData()$feature == "feature_A"],
+        0.55
+      )
+
+      # Invalid (duplicate) priorities abort the solve, so active_id is kept
+      session$setInputs(
+        moo_priority1 = "1",
+        moo_priority2 = "1",
+        moo_priority3 = "2",
+        analyse = 2
+      )
+      expect_equal(active_id(), "2")
+    }
+  )
+})
+
+test_that("mod_2scenario_server() under MOO passes the priorities to fdefine_multi_problem(), defaulting to tab order", {
+  cfg_moo <- make_moo_cfg(3, include_climateChange = FALSE)
+  captured <- NULL
+  local_mocked_bindings(
+    fdefine_multi_problem = function(..., priority) {
+      captured <<- priority
+      NULL
+    }
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(tabs = "1", analyse = 1)
+      solveObj()
+    }
+  )
+  expect_equal(captured, 1:3)
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(
+        tabs = "1",
+        moo_priority1 = "3",
+        moo_priority2 = "1",
+        moo_priority3 = "2",
+        analyse = 1
+      )
+      solveObj()
+    }
+  )
+  expect_equal(captured, c(3L, 1L, 2L))
+})
+
 test_that("mod_2scenario_server() under MOO passes the tolerance inputs, N and approach to fdefine_multi_problem()", {
   cfg_moo <- make_moo_cfg(3, include_climateChange = FALSE)
   cfg_moo$options$moo_default_rel_tol <- 0.07
@@ -491,7 +606,8 @@ test_that("mod_2scenario_server() under MOO passes the tolerance inputs, N and a
       Dict,
       N,
       rel_tol,
-      approach = "hier"
+      approach = "hier",
+      priority = seq_len(N)
     ) {
       captured <<- list(N = N, rel_tol = rel_tol, approach = approach)
       NULL
@@ -531,7 +647,8 @@ test_that("mod_2scenario_server() under MOO falls back to the default tolerance 
       Dict,
       N,
       rel_tol,
-      approach = "hier"
+      approach = "hier",
+      priority = seq_len(N)
     ) {
       captured <<- list(rel_tol = rel_tol, approach = approach)
       NULL

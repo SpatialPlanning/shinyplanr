@@ -63,9 +63,13 @@
   one tab per problem plus a "MOO Settings" tab. Each problem has its own
   targets, cost layer, objective function and climate-smart settings;
   lock-in/lock-out constraints are shared by all problems and set in the MOO
-  Settings tab, which also holds one tolerance input for each problem except
-  the last. Priority follows tab order, and the solution for the last
-  (lowest-priority) problem is shown. A hierarchical analysis takes roughly
+  Settings tab, which also shows each problem's objective and cost layer with
+  a priority dropdown (1 = solved first; default is tab order) and one
+  tolerance input for each problem except the last (indexed by priority
+  position). The solution for the lowest-priority (last solved) problem is
+  shown, and the Targets, Cost, Climate, Details and Report outputs describe
+  that problem. Targets and budgets of every problem apply in every stage, so
+  the problems must be jointly feasible. A hierarchical analysis takes roughly
   N times as long as a single analysis. The Comparison tab is not affected.
   `prioritizr` (>= 9.0.1) is now required. Existing `3_setup_app.R` scripts
   do not need to be updated.

@@ -538,11 +538,53 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     # Multi-objective mode ----
     # active_id is the input-id suffix of the problem the main panel reports on
     # ("" when not MOO, so non-MOO behaviour is unchanged). Under MOO it is the
-    # LAST problem (lowest priority; the one whose solution hierarchical
-    # optimisation returns). N is fixed at deploy time, so a plain value is
-    # enough; a future dynamic N / problem selector would make this reactive.
+    # problem with the lowest priority (the last one solved, whose solution
+    # hierarchical optimisation returns). It is a reactiveVal updated when
+    # Run Analysis is clicked (see below), so it always matches the analysis
+    # that was run; read it with active_id().
     moo_on <- isTRUE(options$include_moo)
-    active_id <- if (moo_on) as.character(options$moo_n_problems) else ""
+    moo_n <- options$moo_n_problems
+    active_id <- shiny::reactiveVal(if (moo_on) as.character(moo_n) else "")
+
+    # User priorities (1 = solved first), one per problem; a missing or invalid
+    # value falls back to the tab position. Only valid priorities reach the
+    # solver: fdefine_multi_problem() rejects anything that is not a
+    # permutation of 1..N.
+    moo_priorities <- function() {
+      purrr::map_int(seq_len(moo_n), \(i) {
+        val <- suppressWarnings(as.integer(input[[paste0("moo_priority", i)]]))
+        if (length(val) == 0 || is.na(val)) i else val
+      })
+    }
+
+    if (moo_on) {
+      # Report on the problem solved last (priority N). Runs before the
+      # analyse-bound reactives (priority 10) so they see the new value. If the
+      # priorities are invalid the solve is aborted anyway, so keep the
+      # previous value.
+      shiny::observeEvent(
+        input$analyse,
+        {
+          pr <- moo_priorities()
+          if (setequal(pr, seq_len(moo_n))) {
+            active_id(as.character(which(pr == moo_n)))
+          }
+        },
+        priority = 10
+      )
+
+      # Live one-line summary of each problem's objective and cost layer
+      purrr::walk(seq_len(moo_n), \(i) {
+        output[[paste0("moo_summary", i)]] <- shiny::renderText({
+          fmoo_problem_summary(
+            obj_func = input[[paste0("obj_func", i)]],
+            budget = input[[paste0("budget", i)]],
+            cost_id = input[[paste0("costid", i)]],
+            Dict = Dict
+          )
+        })
+      })
+    }
 
     if (moo_on) {
       # Per-problem observers (reset, locks, climate, objective) and the shared
@@ -566,9 +608,9 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     }
 
     # Input ids of the problem being reported on (see active_id above).
-    costid_in <- paste0("costid", active_id)
-    climateid_in <- paste0("climateid", active_id)
-    climate_change_in <- paste0("climate_change", active_id)
+    costid_in <- function() paste0("costid", active_id())
+    climateid_in <- function() paste0("climateid", active_id())
+    climate_change_in <- function() paste0("climate_change", active_id())
 
     # Go back to the first tab and top of page when analyse is clicked.
     shiny::observeEvent(input$analyse, {
@@ -668,7 +710,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     targetData <- shiny::reactive({
       targets <- fget_targets_expanded(
         input,
-        name_check = paste0("sli", active_id, "_"),
+        name_check = paste0("sli", active_id(), "_"),
         Dict = Dict
       )
       return(targets)
@@ -689,7 +731,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
         return(NULL)
       }
       # Validate climate input - default to "NA" if NULL or empty
-      clim_val <- input[[climateid_in]]
+      clim_val <- input[[climateid_in()]]
       if (is.null(clim_val) || length(clim_val) == 0 || clim_val == "") {
         clim_val <- "NA"
       }
@@ -701,7 +743,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
         options,
         input,
         clim_input = clim_val,
-        compare_id = active_id,
+        compare_id = active_id(),
         lock_id = ""
       )
       return(p1)
@@ -731,7 +773,8 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
         Dict = Dict,
         N = n_prob,
         rel_tol = rel_tol,
-        approach = input$moo_approach %||% options$moo_approach %||% "hier"
+        approach = input$moo_approach %||% options$moo_approach %||% "hier",
+        priority = moo_priorities()
       )
     }) %>%
       shiny::bindEvent(input$analyse)
@@ -750,7 +793,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
       }
 
       # Use consolidated helper that solves and builds a clean log
-      res <- fsolve_with_log(prob, cost_id = input[[costid_in]])
+      res <- fsolve_with_log(prob, cost_id = input[[costid_in()]])
 
       sol <- res$solution
 
@@ -761,7 +804,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
       # order is preserved by prioritizr::solve(), as relied on elsewhere in
       # this module).
       if (moo_on && inherits(sol, "sf") && nrow(sol) == nrow(raw_sf)) {
-        needed <- c(input[[costid_in]], targetData()$feature)
+        needed <- c(input[[costid_in()]], targetData()$feature)
         missing_cols <- setdiff(
           intersect(needed, names(raw_sf)),
           names(sol)
@@ -874,8 +917,8 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
           "No solution could be generated with the current settings. Try lowering targets or adjusting constraints."
         )
       }
-      soln_text <- fSolnText(input, solution(), input[[costid_in]])
-      if (input[[costid_in]] != "Cost_None") {
+      soln_text <- fSolnText(input, solution(), input[[costid_in()]])
+      if (input[[costid_in()]] != "Cost_None") {
         paste(tx_2solution, soln_text[[1]], soln_text[[2]])
       } else {
         paste(tx_2solution, soln_text[[1]])
@@ -906,11 +949,11 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
         soln = solution(),
         problem_data = p1Data(),
         targets = targetData(),
-        climate_id = input[[climateid_in]] %||% "NA",
+        climate_id = input[[climateid_in()]] %||% "NA",
         options = options,
         Dict = Dict,
         climate_change = as.numeric(
-          input[[climate_change_in]] %||% options$climate_change
+          input[[climate_change_in()]] %||% options$climate_change
         )
       )
     }) %>%
@@ -978,13 +1021,13 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     costPlotData <- shiny::reactive({
       # Look up the human-readable name for the selected cost layer from the dictionary.
       cost_label <- Dict %>%
-        dplyr::filter(.data$nameVariable == input[[costid_in]]) %>%
+        dplyr::filter(.data$nameVariable == input[[costid_in()]]) %>%
         dplyr::pull(.data$nameCommon)
 
       spatialplanr::splnr_plot_costOverlay(
         soln = solution(),
         cost = NA,
-        costName = input[[costid_in]],
+        costName = input[[costid_in()]],
         legendTitle = cost_label,
         plotTitle = "Solution overlaid with cost",
         base_size = options$base_size,
@@ -1035,7 +1078,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     output$txt_cost <- shiny::renderText({
       # Extract cost info from Dictionary for justification
       cost_txt <- Dict %>%
-        dplyr::filter(.data$nameVariable == input[[costid_in]]) %>%
+        dplyr::filter(.data$nameVariable == input[[costid_in()]]) %>%
         dplyr::pull("justification")
 
       # Fall back to a generic sentence when no justification text is available
@@ -1060,7 +1103,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
       # Use consolidated helper function for climate plotting
       fplot_climate_density(
         soln_list = list(solution()),
-        climate_ids = input[[climateid_in]],
+        climate_ids = input[[climateid_in()]],
         solution_names = "solution_1",
         Dict = Dict,
         base_size = options$base_size
@@ -1073,7 +1116,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
 
     output$gg_clim <- shiny::renderPlot(
       {
-        clim <- input[[climateid_in]] %||% "NA"
+        clim <- input[[climateid_in()]] %||% "NA"
         if (clim != "NA") {
           ggr_clim()
         }
@@ -1082,7 +1125,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     )
 
     output$hdr_clim <- shiny::renderText({
-      clim <- input[[climateid_in]] %||% "NA"
+      clim <- input[[climateid_in()]] %||% "NA"
       if (clim != "NA") {
         paste("Climate Resilience")
       }
@@ -1090,7 +1133,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
       shiny::bindEvent(input$analyse)
 
     output$txt_clim <- shiny::renderText({
-      clim <- input[[climateid_in]] %||% "NA"
+      clim <- input[[climateid_in()]] %||% "NA"
       if (clim != "NA") {
         paste(tx_2climate)
       } else {
@@ -1362,7 +1405,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
               tryCatch(costPlotData(), error = function(e) NULL),
             climate = ggr_clim_cache() %||%
               tryCatch(
-                if ((input[[climateid_in]] %||% "NA") != "NA") {
+                if ((input[[climateid_in()]] %||% "NA") != "NA") {
                   ggr_clim()
                 } else {
                   NULL
@@ -1379,8 +1422,8 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
               paste0(solveLog(), collapse = "\n"),
               error = function(e) ""
             ),
-            cost_id = input[[costid_in]],
-            climate_id = input[[climateid_in]],
+            cost_id = input[[costid_in()]],
+            climate_id = input[[climateid_in()]],
             timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%S")
           ),
           ts = ts
@@ -1710,7 +1753,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
             }
 
             # Get cost column name from input and extract value
-            cost_col <- shiny::isolate(input[[costid_in]])
+            cost_col <- shiny::isolate(input[[costid_in()]])
             cost_value <- if (
               !is.null(cost_col) && cost_col %in% names(pu_row)
             ) {

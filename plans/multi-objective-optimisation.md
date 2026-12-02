@@ -1,6 +1,6 @@
 # Plan: Multi-Objective Optimisation (MOO) in shinyplanr
 
-## Status: IN PROGRESS — Steps 1, 2, 3a and 3b implemented (Steps 2 and 3a awaiting user smoke test); Step 4 (problem selector) next
+## Status: IN PROGRESS — Steps 1, 2, 3a, 3b and 3c implemented (Steps 2, 3a and 3c awaiting user smoke test); Step 4 (problem selector) next
 
 This plan spans multiple chat sessions. Each time work resumes, re-read this
 whole file first, then update the todo list and the "Progress log" section at
@@ -589,6 +589,125 @@ so the tolerance is a real user option from the first working solve;
       `visible_objectiveOptions`).
 - [x] **Smoke test**: docs render check (see Progress log).
 
+### Step 3c — Configurable priority order + problem summaries (IMPLEMENTED, smoke test pending)
+
+**Trigger (2026-12-02, user smoke test):** Problem 1 = min_set (30% targets,
+costs 30.01% of total), Problem 2 = min_shortfall (30% targets, 30% budget),
+tolerance 0.05 -> "infeasible". Diagnosed (not a bug): with the hierarchical
+approach every sub-problem's `min_set` targets AND every `min_shortfall` budget
+are hard constraints in EVERY stage (`multi_problem()` docs; confirmed by a
+standalone prioritizr simulation). 30.01% needed vs a 30% cap is infeasible in
+either priority order, and `rel_tol` only relaxes the already-solved
+objective's value upward, so it cannot help. This is plan risk R2 materialising.
+The fix for that exact case is a larger budget / lower targets; the work below
+gives the user the control they expected (which problem is solved first) and
+makes the setup legible.
+
+**Key facts from prioritizr (read from `../prioritizr`):**
+- `add_hier_approach(priority = )`: higher value = solved FIRST; `solve()`
+  returns the solution of the LOWEST-priority (last solved) problem.
+- `rel_tol` has N-1 values indexed by SOLVE position (first-solved problem's
+  tolerance is `rel_tol[1]`), not by problem number.
+- `priority` and `rel_tol` must both be vectors (or both matrices).
+
+**Decisions (confirmed with the user):**
+- **D31 — Priority inputs:** one "Priority" dropdown per problem in the MOO
+  Settings tab (`moo_priority<i>`, choices `1..N`, `1` = solved first = highest
+  priority). Defaults: `i` for problem `i` (identical to today's tab-order
+  behaviour, so existing behaviour is unchanged unless the user edits them).
+- **D32 — Validation:** at Run time (in `fdefine_multi_problem()`/`solveObj`),
+  the priorities must be a permutation of `1..N`; otherwise ONE `shinyalert`
+  ("Each problem needs a unique priority from 1 to N") and return `NULL` (same
+  contract as the empty-problem alert, D13/D29). No auto-swapping of the other
+  dropdowns (confusing at N = 3, fights typing).
+- **D33 — Mapping to prioritizr:** user priority `p_i` (1 = first) is converted
+  to prioritizr's convention `priority_i = N + 1 - p_i` (higher = first) and
+  passed as `priority = ` to `add_hier_approach()`. `fbuild_moo_approach()` gains
+  a `priority` argument (default `NULL` keeps current behaviour).
+- **D34 — Tolerances by priority position:** the N-1 `moo_rel_tol<k>` inputs are
+  indexed by SOLVE position `k` (after solving the k-th problem). Labels read
+  "Tolerance after solving the priority k problem" (user decision), so no
+  relabelling is needed when priorities change, and `rel_tol` is passed to
+  prioritizr unchanged (prioritizr already indexes it in priority order).
+- **D35 — Reporting follows the lowest-priority problem (user decision):**
+  `active_id` (D11) becomes the suffix of the problem with priority N (solved
+  last) instead of always the last tab. It is derived from the priority inputs at
+  click time (bound to `input$analyse`, like `p1Data`), so `p1Data()`,
+  `targetData()`, the column re-attachment in `solution()` (D30) and every
+  downstream read use the problem whose solution prioritizr returns. NO new
+  selector control here; the Step 4 selector will later override it.
+  Consequence: `active_id` can no longer be a plain value computed once at
+  server start (it is today: `as.character(options$moo_n_problems)`); it must
+  become a reactive/`reactiveValues` entry updated on Run. Audit every
+  `active_id` read (plain value -> `active_id()`/`local_rv$active_id`) and keep
+  non-MOO as `""` so non-MOO stays byte-identical.
+- **D36 — Problem summaries (user request):** the top of the MOO Settings tab
+  shows, for each problem, a summary line (objective function chosen, plus the
+  budget % when Minimum shortfall, and the cost layer) followed directly by that
+  problem's priority dropdown. The summary is live (objective/cost are chosen on
+  the problem tabs at runtime): a `textOutput` per problem
+  (`moo_summary<i>`) rendered with `renderText()` from `input$obj_func<i>`,
+  `input$budget<i>` and `input$costid<i>`. Cost label is the Dict `nameCommon`,
+  not the raw column; objective labels match the dropdown ("Minimum set" /
+  "Minimum shortfall"). This is a one-line text output, a deliberate and small
+  exception to the "avoid renderUI" preference (no UI regeneration).
+  Layout: Approach -> per-problem blocks (summary + priority) -> Tolerances ->
+  Constraints.
+- **D37 — Hard-constraint hint (plan R2 resolved here):** add a short note in
+  the MOO Settings tab: "Targets (Minimum set) and budgets (Minimum shortfall)
+  of every problem apply in every stage, so combined problems must be jointly
+  feasible; tolerances only relax the objective of a problem that has already
+  been solved." Plus update the vignette R2 text. Considered a Run-time
+  pre-check of feasibility; rejected for now (needs an extra solve per problem;
+  the existing prioritizr "Can't find a solution" error already surfaces).
+
+**Trade-offs / weaknesses (state in docs):**
+- Reordering priority does NOT make a hard-constraint conflict feasible (shown by
+  the simulation: both orders failed). It only changes which objective is
+  protected and which solution is returned.
+- A dropdown per problem permits transient duplicates; validated at Run only.
+- Tolerance semantics shift with priority: "tolerance k" belongs to whichever
+  problem is currently k-th, so labels are by position, not problem number.
+
+**Tasks:**
+- [x] `R/utils_ui.R` `fmoo_settings_tab_ui()`: per-problem blocks (summary
+      `textOutput(ns("moo_summary<i>"))` + `selectInput(ns("moo_priority<i>"))`,
+      default `i`); tolerances relabelled "Tolerance after solving the priority
+      k problem" (D34); hard-constraint hint added (D37). Layout: Approach ->
+      per-problem blocks -> hint -> Tolerances -> Constraints.
+- [x] `fmoo_problem_summary(obj_func, budget, cost_id, Dict)` pure helper in
+      `R/utils_ui.R`; `renderText()` for each `moo_summary<i>` registered in
+      `mod_2scenario_server()` (MOO only) (D36).
+- [x] `R/fdefine_multi_problem.R`: `fbuild_moo_approach(mp, approach, rel_tol,
+      priority = NULL)`; `fdefine_multi_problem(..., priority = seq_len(N))`
+      with permutation validation + ONE alert (D32) and conversion
+      `N + 1 - priority` (D33); roxygen updated.
+- [x] `R/mod_2scenario.R`: `moo_priorities()` reads `moo_priority<i>` (falls
+      back to the tab position when missing) and is passed to
+      `fdefine_multi_problem()`. `active_id` is now a `reactiveVal` (non-MOO
+      `""`), set by `observeEvent(input$analyse, priority = 10)` to the
+      priority-N problem (kept unchanged when the priorities are invalid, as
+      the solve is aborted). `costid_in`/`climateid_in`/`climate_change_in` are
+      now small functions and every read uses `active_id()` / `costid_in()`
+      etc. (grep-verified no bare reads remain).
+- [x] Tests: new tests in `test-fdefine_multi_problem.R` (priority passed to
+      `add_hier_approach()`, inversion for both orders + both orders solve,
+      invalid permutations -> ONE alert + `NULL`) and `test-mod_2scenario.R`
+      (UI `moo_summary<i>`/`moo_priority<i>` for N = 2, 3 + hint,
+      `fmoo_problem_summary()` labels, `active_id` follows the priority-N
+      problem and is kept on invalid priorities, priorities reach
+      `fdefine_multi_problem()` defaulting to tab order); existing MOO tests'
+      mocks updated for the new `priority` argument.
+- [x] Docs: vignette `#sec-moo` + manual chapter (priority, tolerance indexing
+      by priority position, feasibility note incl. "changing priorities does
+      not cure infeasibility" with the 30.01% vs 30% example in the vignette);
+      `NEWS.md` MOO entry updated.
+- [ ] Smoke test (user): reproduce the original case (P1 min_set 30%, P2
+      min_shortfall 30%, budget 30%) and confirm it still reports infeasible
+      with the hint visible; then raise the budget (e.g. 35%) and confirm both
+      priority orders solve and the displayed targets/cost match the
+      lowest-priority problem.
+
 ### Step 4 — Problem selector and per-problem MOO visualisations
 
 - [ ] Main-panel dropdown (shown only when `include_moo`) that updates
@@ -742,5 +861,18 @@ so the tolerance is a real user option from the first working solve;
   `moo_time_limit` rule checked against `validate_config.R` /
   `fdefine_multi_problem.R`. Only docs/NEWS changed (no R code), so no
   generated-template impact.
-- **Next: user smoke test of Steps 2 and 3a, then Step 4** (problem selector
-  and per-problem MOO visualisations; confirm scope with the user first).
+- 2026-12-02: Step 3c implemented (D31-D37). Added priority dropdowns
+  (`moo_priority<i>`) and live per-problem summaries (`moo_summary<i>`) to the
+  MOO Settings tab, tolerances relabelled by priority position, and the
+  hard-constraint hint; `fdefine_multi_problem()`/`fbuild_moo_approach()` take
+  `priority` (validated as a permutation of 1..N with ONE alert, inverted for
+  prioritizr); `active_id` is now a `reactiveVal` that follows the
+  lowest-priority problem on Run. Docs and NEWS updated. `devtools::load_all()`
+  clean; `devtools::test()`: 964 pass, 0 fail, 0 warn, 1 skip (pre-existing).
+  No generated-template impact (no template file or `create_template()` code
+  changed; `include_moo = FALSE` UI identity test still passes). **Not yet
+  done:** user smoke test with `golem::run_dev()` (see Step 3c).
+- **Next: user smoke test of Steps 2, 3a and 3c, then Step 4** (problem
+  selector and per-problem MOO visualisations; confirm scope with the user
+  first). Step 4 note: the selector must override `active_id` (now a
+  `reactiveVal`), and cached plots must be keyed on it.

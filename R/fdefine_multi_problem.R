@@ -9,18 +9,26 @@
 #'   \code{prioritizr::multi_problem()}.
 #' @param approach Character. Approach name. Currently only \code{"hier"}.
 #' @param rel_tol Numeric vector of length N - 1 (N = number of problems).
-#'   Relative tolerance after solving each problem, in priority order
-#'   (0 = no relaxation, 0.1 = up to 10 percent worse allowed). Used by
-#'   \code{"hier"}.
+#'   Relative tolerance after solving each problem, in SOLVE (priority) order:
+#'   \code{rel_tol[1]} applies after the first-solved problem (0 = no
+#'   relaxation, 0.1 = up to 10 percent worse allowed). Used by \code{"hier"}.
+#' @param priority \code{NULL} (default; problem order = priority order) or an
+#'   integer vector of length N in prioritizr's convention, where a HIGHER
+#'   value is solved FIRST. Used by \code{"hier"}.
 #'
 #' @return \code{mp} with the approach added.
 #'
 #' @noRd
 #'
-fbuild_moo_approach <- function(mp, approach, rel_tol) {
+fbuild_moo_approach <- function(mp, approach, rel_tol, priority = NULL) {
   switch(
     approach,
-    hier = prioritizr::add_hier_approach(mp, rel_tol = rel_tol, verbose = TRUE),
+    hier = prioritizr::add_hier_approach(
+      mp,
+      rel_tol = rel_tol,
+      priority = priority,
+      verbose = TRUE
+    ),
     stop("Unknown MOO approach: ", approach, call. = FALSE)
   )
 }
@@ -37,9 +45,10 @@ fbuild_moo_approach <- function(mp, approach, rel_tol) {
 #' added to every sub-problem before combining, because constraints cannot be
 #' added to a \code{multi_problem()} object.
 #'
-#' Priority is tab order (problem 1 is solved first and has the highest
-#' priority). Solving the returned object gives the solution of the LAST
-#' (lowest-priority) problem.
+#' Priority is set by \code{priority}: user priority 1 is solved first (highest
+#' priority) and priority N is solved last. The default is tab order. Solving
+#' the returned object gives the solution of the lowest-priority (last solved)
+#' problem.
 #'
 #' A problem is "empty" when all of its targets (features, grouped features
 #' and bioregions) are zero. If any problem is empty, ONE alert naming the
@@ -51,12 +60,16 @@ fbuild_moo_approach <- function(mp, approach, rel_tol) {
 #' @param input Shiny input object.
 #' @param Dict Data frame. The feature dictionary.
 #' @param N Integer. Number of problems (2 or 3).
-#' @param rel_tol Numeric vector of length N - 1. See
-#'   \code{fbuild_moo_approach()}.
+#' @param rel_tol Numeric vector of length N - 1, indexed by solve position.
+#'   See \code{fbuild_moo_approach()}.
 #' @param approach Character. Approach name. Default \code{"hier"}.
+#' @param priority Integer vector of length N. \code{priority[i]} is the
+#'   user priority of problem \code{i} (1 = solved first). Must be a
+#'   permutation of \code{1..N}; otherwise ONE alert is shown and \code{NULL}
+#'   is returned. Default is tab order.
 #'
 #' @return A \code{MultiConservationProblem} ready to solve, or \code{NULL}
-#'   if a problem is empty.
+#'   if a problem is empty or the priorities are invalid.
 #'
 #' @noRd
 #'
@@ -67,7 +80,8 @@ fdefine_multi_problem <- function(
   Dict,
   N,
   rel_tol,
-  approach = "hier"
+  approach = "hier",
+  priority = seq_len(N)
 ) {
   # Runtime guard: deployed apps may be pinned to an older prioritizr -------
   rlang::check_installed("prioritizr", version = "9.0.1")
@@ -79,8 +93,25 @@ fdefine_multi_problem <- function(
     )
   }
 
-  # Targets for every problem, read from the suffixed sliders ---------------
   idx <- seq_len(N)
+
+  # Priorities must be a permutation of 1..N (1 = solved first) ------------
+  priority <- suppressWarnings(as.integer(priority))
+  if (length(priority) != N || !setequal(priority, idx)) {
+    shinyalert::shinyalert(
+      "Error",
+      paste0(
+        "Each problem needs a unique priority from 1 to ",
+        N,
+        ". Please check the priorities in the MOO Settings tab."
+      ),
+      type = "error",
+      callbackR = shinyjs::runjs("window.scrollTo(0, 0)")
+    )
+    return(NULL)
+  }
+
+  # Targets for every problem, read from the suffixed sliders ---------------
   targets_list <- purrr::map(
     idx,
     \(i) fget_targets_expanded(input, name_check = paste0("sli", i, "_"), Dict)
@@ -126,12 +157,14 @@ fdefine_multi_problem <- function(
     )
   })
 
-  # multi_problem() takes base `...` (no tidy dots), so splice with do.call()
+  # multi_problem() takes base `...` (no tidy dots), so splice with do.call().
+  # prioritizr solves the HIGHEST priority value first, so invert the user's
+  # priority (1 = first) ---------------------------------------------------
   mp <- do.call(
     prioritizr::multi_problem,
     c(unname(problems), list(problem_names = paste("Problem", idx)))
   ) %>%
-    fbuild_moo_approach(approach, rel_tol)
+    fbuild_moo_approach(approach, rel_tol, priority = N + 1L - priority)
 
   # moo_time_limit must be a positive whole number of seconds (or NULL)
   time_limit <- options$moo_time_limit
