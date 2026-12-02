@@ -23,6 +23,12 @@ mod_2scenario_ui <- function(id, cfg) {
     LI_num <- "3"
   }
 
+  # The live objective section (visible_objectiveOptions) comes last, numbered
+  # after Constraints; skip the Constraints number when that section is off.
+  obj_num <- as.character(
+    as.integer(LI_num) + as.integer(isTRUE(options$include_lockedArea))
+  )
+
   # Unpack all pre-computed sidebar vars from config into the local environment.
   # rlang::env_bind() splices the named list so each key becomes a local variable
   # (e.g. sidebar$slider_vars -> slider_vars, sidebar$check_lockIn -> check_lockIn, etc.).
@@ -109,14 +115,10 @@ mod_2scenario_ui <- function(id, cfg) {
       ),
 
       # Define Objective Function -----
+      # (the live visible_objectiveOptions version is rendered last, after
+      # Constraints -- see below)
 
-      if (isTRUE(options$visible_objectiveOptions)) {
-        # Live objective dropdown + dynamic budget (replaces the static div).
-        div(
-          shiny::h3("Objective Function"),
-          fobjective_options_ui(id = id, options = options, suffix = "")
-        )
-      } else {
+      if (!isTRUE(options$visible_objectiveOptions)) {
         shinyjs::hidden(div(
           id = ns("switchMinShortfall"),
           shiny::h3("Choose a Budget"),
@@ -191,6 +193,13 @@ mod_2scenario_ui <- function(id, cfg) {
         },
         fcustom_checkCategory(check_lockOut),
       )),
+      if (isTRUE(options$visible_objectiveOptions)) {
+        # Live objective dropdown + dynamic budget (replaces the static div).
+        div(
+          shiny::h2(paste0(obj_num, ". Objective Function")),
+          fobjective_options_ui(id = id, options = options, suffix = "")
+        )
+      },
       shiny::br(), # Leave space for analysis button at bottom
       shiny::br(), # Leave space for analysis button at bottom
       shiny::fixedPanel(

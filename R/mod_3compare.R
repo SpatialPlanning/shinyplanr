@@ -22,6 +22,12 @@ mod_3compare_ui <- function(id, cfg) {
     LI_num <- "3"
   }
 
+  # The live objective section (visible_objectiveOptions) comes last, numbered
+  # after Constraints; skip the Constraints number when that section is off.
+  obj_num <- as.character(
+    as.integer(LI_num) + as.integer(isTRUE(options$include_lockedArea))
+  )
+
   # Unpack all pre-computed sidebar vars from config into the local environment.
   # rlang::env_bind() splices the named list so each key becomes a local variable
   # (e.g. sidebar$Vars1 -> Vars1).
@@ -189,23 +195,9 @@ mod_3compare_ui <- function(id, cfg) {
             dplyr::filter(.data$type == "Cost")
         ),
       ),
-      if (isTRUE(options$visible_objectiveOptions)) {
-        # Live per-scenario objective dropdown + dynamic budget (replaces the
-        # static switchMinSet / switchMinShortfall divs).
-        div(
-          shiny::h3("Objective Function"),
-          shiny::fluidRow(
-            shiny::column(
-              6,
-              fobjective_options_ui(id = id, options = options, suffix = "1")
-            ),
-            shiny::column(
-              6,
-              fobjective_options_ui(id = id, options = options, suffix = "2")
-            )
-          )
-        )
-      } else {
+      # (the live visible_objectiveOptions version is rendered last, after
+      # Constraints -- see below)
+      if (!isTRUE(options$visible_objectiveOptions)) {
         shiny::tagList(
           shinyjs::hidden(div(
             id = ns("switchMinSet"),
@@ -320,6 +312,23 @@ mod_3compare_ui <- function(id, cfg) {
           )
         }
       )),
+      if (isTRUE(options$visible_objectiveOptions)) {
+        # Live per-scenario objective dropdown + dynamic budget (replaces the
+        # static switchMinSet / switchMinShortfall divs).
+        div(
+          shiny::h2(paste0(obj_num, ". Objective Function")),
+          shiny::fluidRow(
+            shiny::column(
+              6,
+              fobjective_options_ui(id = id, options = options, suffix = "1")
+            ),
+            shiny::column(
+              6,
+              fobjective_options_ui(id = id, options = options, suffix = "2")
+            )
+          )
+        )
+      },
       shiny::br(), # Leave space for analysis button at bottom
       shiny::br(), # Leave space for analysis button at bottom
       shiny::fixedPanel(

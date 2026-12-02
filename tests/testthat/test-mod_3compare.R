@@ -144,6 +144,26 @@ test_that("mod_3compare_ui() renders independent objective controls for both sce
   expect_false(grepl("switchMinSet", html, fixed = TRUE))
 })
 
+test_that("mod_3compare_ui() numbers the objective section after Constraints (and skips Constraints when off)", {
+  obj_html <- function(climate, locked) {
+    cfg_obj <- cfg
+    cfg_obj$options <- modifyList(
+      cfg$options,
+      list(
+        visible_objectiveOptions = TRUE,
+        include_climateChange = climate,
+        include_lockedArea = locked
+      )
+    )
+    as.character(mod_3compare_ui(id = "test_obj_num", cfg = cfg_obj))
+  }
+
+  expect_match(obj_html(TRUE, TRUE), ">5. Objective Function<", fixed = TRUE)
+  expect_match(obj_html(TRUE, FALSE), ">4. Objective Function<", fixed = TRUE)
+  expect_match(obj_html(FALSE, TRUE), ">4. Objective Function<", fixed = TRUE)
+  expect_match(obj_html(FALSE, FALSE), ">3. Objective Function<", fixed = TRUE)
+})
+
 # ---------------------------------------------------------------------------
 # Explore tab
 # ---------------------------------------------------------------------------

@@ -162,6 +162,38 @@ test_that("mod_2scenario_ui() renders the objective dropdown and a single budget
   )
 })
 
+test_that("mod_2scenario_ui() numbers the objective section after Constraints (and skips Constraints when off)", {
+  obj_heading <- function(climate, locked) {
+    cfg_obj <- cfg
+    cfg_obj$options <- modifyList(
+      cfg$options,
+      list(
+        visible_objectiveOptions = TRUE,
+        include_climateChange = climate,
+        include_lockedArea = locked
+      )
+    )
+    as.character(mod_2scenario_ui(id = "test_obj_num", cfg = cfg_obj))
+  }
+
+  expect_match(obj_heading(TRUE, TRUE), ">5. Objective Function<", fixed = TRUE)
+  expect_match(
+    obj_heading(TRUE, FALSE),
+    ">4. Objective Function<",
+    fixed = TRUE
+  )
+  expect_match(
+    obj_heading(FALSE, TRUE),
+    ">4. Objective Function<",
+    fixed = TRUE
+  )
+  expect_match(
+    obj_heading(FALSE, FALSE),
+    ">3. Objective Function<",
+    fixed = TRUE
+  )
+})
+
 # ---------------------------------------------------------------------------
 # Server tests
 # ---------------------------------------------------------------------------
