@@ -390,9 +390,10 @@ ul.nav.navbar-nav li.active a {
 /* Single / Multiple objective toggle (shinyWidgets::radioGroupButtons).
    Unselected: clear with a primary outline. Selected: solid primary.
    !important is needed because shinyWidgets injects its own colours.
-   The selected state follows the checked radio input (:has(input:checked)),
-   NOT the .active class: under Bootstrap 5 shinyWidgets leaves .active on
-   the initially selected button after the user clicks another one. */
+   Bootstrap 5 markup is <input class="btn-check"> followed by a sibling
+   <label class="btn radiobtn">, so the selected state is the label that
+   follows a checked input (.btn-check:checked + .radiobtn). Older markup
+   (button.radiobtn.active, input nested in the button) is covered too. */
 .sw-radio-group-buttons-input .radiobtn {
   background-color: transparent !important;
   color: var(--bs-primary) !important;
@@ -404,6 +405,8 @@ ul.nav.navbar-nav li.active a {
   background-color: color-mix(in srgb, var(--bs-primary) 10%, transparent) !important;
 }
 
+.sw-radio-group-buttons-input .btn-check:checked + .radiobtn,
+.sw-radio-group-buttons-input .btn-check:checked + .radiobtn:hover,
 .sw-radio-group-buttons-input .radiobtn:has(input:checked),
 .sw-radio-group-buttons-input .radiobtn:has(input:checked):hover {
   background-color: var(--bs-primary) !important;
