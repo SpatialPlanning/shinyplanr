@@ -199,6 +199,61 @@ dat_sf <- dplyr::bind_cols(dat_sf, mpas)
 #   sf::st_interpolate_aw(dat_sf, extensive = FALSE, na.rm = TRUE, keep_NA = TRUE)
 # dat_sf <- dplyr::bind_cols(dat_sf, climate_sf %>% sf::st_drop_geometry())
 
+# -----------------------------------------------------------------------------
+# REGIONAL CLIMATE DATA (for the Climate Information tab, mod_7climate)
+# -----------------------------------------------------------------------------
+# The Climate Information tab shows the ORIGINAL climate rasters (not
+# interpolated to planning units) over a LARGER region, so users can explore
+# regional-scale climate refugia. Skip this section if you will not enable
+# mod_7climate in 3_setup_app.R.
+
+# 1. Define the regional polygon ----------------------------------------------
+# Choose ONE method. Either way the result is `regional_poly`, a single sf
+# polygon in EPSG:4326 used both to crop the rasters and to draw the region on
+# the map.
+regional_method <- "bbox" # "bbox" or "polygon"
+
+if (regional_method == "bbox") {
+  # Bounding box in lon/lat (degrees). A box that crosses the dateline
+  # (xmin > xmax) is NOT supported: use a polygon instead.
+  regional_bbox <- c(xmin = 140, ymin = -30, xmax = 180, ymax = 10) # TODO
+  regional_poly <- sf::st_bbox(regional_bbox, crs = sf::st_crs(4326)) %>%
+    sf::st_as_sfc() %>%
+    sf::st_sf()
+} else {
+  # regional_poly <- sf::st_read(file.path(data_path, "regional_polygon.gpkg")) %>%
+  #   sf::st_transform(4326) %>%
+  #   sf::st_union() %>%
+  #   sf::st_sf()
+}
+
+# 2. Crop the climate rasters to the regional polygon -------------------------
+# Layer names MUST equal the Dict_Feature.csv nameVariable of the matching
+# type == "Climate" rows (the Climate Information dropdown re-uses the Dict
+# labels, grouping and justification text).
+# TODO: replace with your own raster loading (one layer per climate variable).
+# regional_rast <- terra::rast(file.path(data_path, "Climate", "my_climate.tif")) %>%
+#   terra::crop(terra::vect(regional_poly)) %>%
+#   terra::mask(terra::vect(regional_poly)) %>%
+#   terra::project("EPSG:4326")
+# names(regional_rast) <- c("climate_var_1", "climate_var_2") # Dict nameVariable
+
+# 3. Antimeridian: rotate to 0-360 to match the leaflet maps ------------------
+# Set TRUE if antimeridian = TRUE in 3_setup_app.R (region crosses +/-180).
+antimeridian <- FALSE
+# if (antimeridian) {
+#   regional_rast <- terra::rotate(regional_rast, left = FALSE)
+#   regional_poly <- sf::st_shift_longitude(regional_poly)
+# }
+
+# 4. Check --------------------------------------------------------------------
+# terra::plot(regional_rast[[1]])
+# plot(sf::st_geometry(regional_poly), add = TRUE)
+# message(
+#   "Regional raster size: ",
+#   format(object.size(terra::wrap(regional_rast)), units = "MB")
+# )
+
 # [END include_climate]
 
 # =============================================================================
@@ -254,6 +309,23 @@ save(
   coast,
   file = file.path(data_path, paste0(country, "_RawData.rda"))
 )
+
+# Regional climate rasters (Climate Information tab, mod_7climate) are saved to
+# their own file because a SpatRaster cannot be saved directly with save():
+# it is wrapped first and unwrapped again in 3_setup_app.R.
+# Only written when the REGIONAL CLIMATE DATA section above was completed.
+if (exists("regional_rast") && exists("regional_poly")) {
+  regional_rast_packed <- terra::wrap(regional_rast)
+  save(
+    regional_rast_packed,
+    regional_poly,
+    file = file.path(data_path, paste0(country, "_RegionalClimate.rda"))
+  )
+  message(
+    "Regional climate data saved to: ",
+    file.path(data_path, paste0(country, "_RegionalClimate.rda"))
+  )
+}
 
 message(
   "Data saved to: ",

@@ -99,6 +99,14 @@ shinyplanr_options <- list(
   # Scenario and Comparison tabs) so users can choose their own
   # climate-smart approach, percentile, direction, and refugia target.
   visible_climateOptions = FALSE,
+  # mod_7climate: Climate Information tab (placed left of Layer Information).
+  # Shows the ORIGINAL climate rasters over a larger regional polygon, with a
+  # percentile slider that highlights the best x% of cells (lowest values when
+  # direction = -1, highest when direction = 1). Requires the REGIONAL CLIMATE
+  # DATA section of 2_setup_data.R to have been completed (it writes
+  # setup/data/{country}_RegionalClimate.rda). Raster layer names must match
+  # Dict_Feature.csv nameVariable rows of type "Climate".
+  mod_7climate = FALSE,
   # [END include_climate]
 
   ## Locked areas
@@ -362,6 +370,37 @@ raw_sf <- shinyplanr:::fbuild_bioregion_display(raw_sf, Dict)
 bndry <- sf::st_set_agr(bndry, "constant")
 overlay <- sf::st_set_agr(coast, "constant")
 
+# [IF include_climate]
+# =============================================================================
+# REGIONAL CLIMATE DATA (Climate Information tab, mod_7climate)
+# =============================================================================
+#
+# Only used when shinyplanr_options$mod_7climate is TRUE. The regional rasters
+# are prepared in 2_setup_data.R (REGIONAL CLIMATE DATA section), which saves
+# them to setup/data/{country}_RegionalClimate.rda. The raster stays packed
+# (terra::wrap) so it can be saved in the config RDS; the app unwraps it once.
+# Raster layer names must equal Dict nameVariable values of type "Climate".
+
+climate_regional <- NULL
+if (isTRUE(shinyplanr_options$mod_7climate)) {
+  regional_file <- file.path(data_path, paste0(country, "_RegionalClimate.rda"))
+  if (!file.exists(regional_file)) {
+    stop(
+      "mod_7climate is TRUE but the regional climate file was not found: ",
+      regional_file,
+      "\nComplete the REGIONAL CLIMATE DATA section of setup/2_setup_data.R ",
+      "and re-run it, or set mod_7climate = FALSE.",
+      call. = FALSE
+    )
+  }
+  load(regional_file) # loads regional_rast_packed and regional_poly
+  climate_regional <- list(
+    raster = regional_rast_packed, # PackedSpatRaster (terra::wrap)
+    polygon = regional_poly # sf polygon, EPSG:4326 (0-360 if antimeridian)
+  )
+}
+# [END include_climate]
+
 # =============================================================================
 # TEXT CONTENT
 # =============================================================================
@@ -588,6 +627,14 @@ config_list <- list(
   tx_6changelog = tx_6changelog
 )
 
+# [IF include_climate]
+# Optional key: only added when the Climate Information tab is enabled, so
+# deployments that do not use mod_7climate produce an identical config.
+if (!is.null(climate_regional)) {
+  config_list$climate_regional <- climate_regional
+}
+# [END include_climate]
+
 # =============================================================================
 # VALIDATE CONFIGURATION
 # =============================================================================
@@ -653,6 +700,10 @@ rm(
       'tx_6faq',
       'tx_6technical',
       'tx_6changelog',
+      'climate_regional',
+      'regional_rast_packed',
+      'regional_poly',
+      'regional_file',
       'zero_cols',
       'logo_map',
       'opt_name',

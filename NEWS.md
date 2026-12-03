@@ -13,6 +13,21 @@
 
 ## New features
 
+* New optional **Climate Information** tab (`mod_7climate`, default `FALSE`),
+  placed to the left of Layer Information in the main navigation bar. It shows the
+  original climate rasters (not interpolated to planning units) over a larger
+  regional polygon so users can explore climate refugia at a regional scale. A
+  layer dropdown and a 0-100% slider highlight the best x% of cells as a solid
+  colour overlay (lowest values when `direction = -1`, highest when
+  `direction = 1`), with the planning-area boundary outlined for context.
+  `setup/2_setup_data.R` has a new REGIONAL CLIMATE DATA section (bounding box
+  or polygon) that crops and projects the rasters to EPSG:4326 (rotated to
+  0-360 when `antimeridian = TRUE`). The packed rasters live in a new optional
+  config key, `climate_regional`, so there is no config schema version change
+  and existing deployments are unaffected. Raster layer names must match the
+  Dict `Climate` `nameVariable` values; `validate_shinyplanr_data()` checks
+  this. `terra` is now an Imports dependency.
+
 * New "Explore" tab in the Comparison module (`mod_3compare`), matching the
   interactive Leaflet map already available in the Scenario module's Explore
   tab. A radio button lets the user switch between two display modes:

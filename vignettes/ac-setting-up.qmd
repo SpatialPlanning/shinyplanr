@@ -506,6 +506,44 @@ app users (when `visible_climateOptions = TRUE`) displays it as a 0-100
 percentage instead, for consistency with the `percentile` control and the
 feature-target sliders -- the conversion back to 0-1 happens automatically.
 
+#### Climate Information tab (regional rasters) {#sec-climate-tab}
+
+The optional **Climate Information** tab (placed to the left of Layer
+Information) shows the *original* climate rasters -- not interpolated to
+planning units -- over a larger regional polygon, so users can explore how
+important climate refugia is at a regional scale. A slider highlights the
+"best" x% of cells as a solid dark-blue overlay: the lowest values when
+`direction = -1`, the highest when `direction = 1`. The threshold is calculated
+across the whole regional raster, and the planning-area boundary is drawn as an
+outline for context.
+
+```r
+mod_7climate = FALSE  # TRUE shows the Climate Information tab
+```
+
+To enable it:
+
+1. In `setup/2_setup_data.R`, complete the **REGIONAL CLIMATE DATA** section.
+   Define the region either as a lon/lat bounding box (`regional_method <-
+   "bbox"`) or as a polygon file (`"polygon"`); either way a single polygon
+   (`regional_poly`) is used both to crop the rasters and to draw the region
+   on the map. The script crops and masks the rasters, projects them to
+   EPSG:4326, and (if your region crosses the +/-180 degree line, i.e.
+   `antimeridian = TRUE`) rotates them to 0-360 longitude. The result is saved
+   to `setup/data/<country>_RegionalClimate.rda`.
+2. **Raster layer names must equal the `nameVariable` of the `Climate` rows in
+   `Dict_Feature.csv`, in both directions.** The dropdown re-uses the Dict
+   labels, categories, units and justification text, and
+   `validate_shinyplanr_data()` stops with a clear message if a raster layer
+   has no Dict row or a Dict climate row has no raster layer.
+3. Set `mod_7climate = TRUE` in `setup/3_setup_app.R` and re-run it. The packed
+   raster and polygon are stored in the optional `climate_regional` config key
+   (no config schema version change).
+
+Keep an eye on file size: a regional raster stack can be large, so crop tightly
+and consider `terra::aggregate()` if the config file becomes too big. The
+setup script prints the packed raster size.
+
 #### Multi-objective Optimisation (MOO) {#sec-moo}
 
 By default the Scenario tab builds and solves a single planning problem. Set

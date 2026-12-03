@@ -1328,3 +1328,116 @@ test_that("validate_dict() with strict=FALSE continues past first failure", {
   expect_false(isTRUE(result[["includeApp_is_logical"]]))
   expect_false(isTRUE(result[["Dict_type_values_known"]]))
 })
+
+# ---------------------------------------------------------------------------
+# Check 8f: regional climate data (options$mod_7climate)
+# ---------------------------------------------------------------------------
+
+# Build a valid config with mod_7climate = TRUE: two Climate Dict rows, a
+# matching packed regional raster, and an EPSG:4326 regional polygon.
+make_valid_config_climate <- function(
+  layer_names = c("sst", "sal"),
+  raster_crs = "EPSG:4326",
+  polygon_crs = 4326
+) {
+  cfg <- make_valid_config_v2()
+  cfg$options$mod_7climate <- TRUE
+
+  cfg$Dict <- rbind(
+    cfg$Dict,
+    data.frame(
+      nameCommon = c("SST trend", "Salinity trend"),
+      nameVariable = c("sst", "sal"),
+      category = c("Climate", "Climate"),
+      categoryID = c("Clim", "Clim"),
+      type = c("Climate", "Climate"),
+      targetInitial = c(NA, NA),
+      targetMin = c(NA, NA),
+      targetMax = c(NA, NA),
+      includeApp = c(TRUE, TRUE),
+      includeJust = c(TRUE, TRUE),
+      units = c("", ""),
+      justification = c("SST.", "Salinity."),
+      stringsAsFactors = FALSE
+    )
+  )
+  # raw_sf must contain the Climate columns (check 2).
+  cfg$raw_sf$sst <- c(0.1, 0.2)
+  cfg$raw_sf$sal <- c(0.3, 0.4)
+
+  r <- terra::rast(
+    nrows = 2,
+    ncols = 2,
+    xmin = 0,
+    xmax = 4,
+    ymin = 0,
+    ymax = 2,
+    crs = raster_crs,
+    nlyrs = length(layer_names),
+    vals = seq_len(4 * length(layer_names))
+  )
+  names(r) <- layer_names
+
+  poly <- sf::st_sf(
+    geometry = sf::st_sfc(
+      sf::st_polygon(list(cbind(c(0, 4, 4, 0, 0), c(0, 0, 2, 2, 0)))),
+      crs = polygon_crs
+    )
+  )
+
+  cfg$climate_regional <- list(raster = terra::wrap(r), polygon = poly)
+  cfg
+}
+
+test_that("validate_shinyplanr_data() passes for valid mod_7climate config", {
+  cfg <- make_valid_config_climate()
+  expect_true(suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)))
+})
+
+test_that("validate_shinyplanr_data() ignores climate_regional when mod_7climate is FALSE", {
+  cfg <- make_valid_config_climate()
+  cfg$options$mod_7climate <- FALSE
+  cfg$climate_regional <- NULL
+  expect_true(suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)))
+})
+
+test_that("validate_shinyplanr_data() fails when mod_7climate is TRUE but climate_regional is missing", {
+  cfg <- make_valid_config_climate()
+  cfg$climate_regional <- NULL
+  expect_error(
+    suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+    regexp = "climate_regional_present"
+  )
+})
+
+test_that("validate_shinyplanr_data() fails when a raster layer has no Dict Climate row", {
+  cfg <- make_valid_config_climate(layer_names = c("sst", "typo_layer"))
+  expect_error(
+    suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+    regexp = "climate_regional_layer_names_match_Dict"
+  )
+})
+
+test_that("validate_shinyplanr_data() fails when a Dict Climate row has no raster layer", {
+  cfg <- make_valid_config_climate(layer_names = "sst")
+  expect_error(
+    suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+    regexp = "climate_regional_layer_names_match_Dict"
+  )
+})
+
+test_that("validate_shinyplanr_data() fails when the regional raster is not EPSG:4326", {
+  cfg <- make_valid_config_climate(raster_crs = "EPSG:3857")
+  expect_error(
+    suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+    regexp = "climate_regional_raster_CRS_4326"
+  )
+})
+
+test_that("validate_shinyplanr_data() fails when the regional polygon is not EPSG:4326", {
+  cfg <- make_valid_config_climate(polygon_crs = 3857)
+  expect_error(
+    suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+    regexp = "climate_regional_polygon_CRS_4326"
+  )
+})

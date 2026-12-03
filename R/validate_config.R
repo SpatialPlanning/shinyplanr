@@ -655,6 +655,11 @@ validate_dict <- function(Dict, strict = TRUE) {
 #'   \item All \code{tx_*} text fields are non-\code{NULL} character strings.
 #'   \item Feature-type Dict rows have \code{targetMin}, \code{targetMax},
 #'     and \code{targetInitial} values within the 0-100 range.
+#'   \item When \code{options$mod_7climate} is \code{TRUE}:
+#'     \code{climate_regional} contains a packed \code{raster} and an
+#'     \code{sf} \code{polygon}, both in EPSG:4326, and the raster layer names
+#'     equal the Dict \code{nameVariable} values of type \code{"Climate"} (in
+#'     both directions).
 #' }
 #'
 #' @param config_list A named list. The config object built in
@@ -1024,6 +1029,102 @@ validate_shinyplanr_data <- function(config_list, strict = TRUE) {
         "whole number of seconds."
       )
     )
+  }
+
+  # -------------------------------------------------------------------------
+  # 8f. Regional climate data (only when mod_7climate is TRUE)
+  # -------------------------------------------------------------------------
+  # The Climate Information tab draws the ORIGINAL climate rasters over a
+  # larger regional polygon. The raster is stored packed (terra::wrap()) so it
+  # can be saved in the config RDS. Layer names must match Dict Climate
+  # nameVariable values in BOTH directions: a raster layer with no Dict row
+  # would have no label/justification, and a Dict Climate row with no raster
+  # layer would appear in the Scenario climate dropdown but not on this map.
+  if (isTRUE(opts[["mod_7climate"]])) {
+    cr <- config_list[["climate_regional"]]
+
+    cr_present <- is.list(cr) &&
+      !is.null(cr[["raster"]]) &&
+      inherits(cr[["polygon"]], "sf")
+    .check(
+      "climate_regional_present",
+      cr_present,
+      paste0(
+        "options$mod_7climate is TRUE but config_list$climate_regional must ",
+        "be a list with `raster` (a terra::wrap()-ed SpatRaster) and ",
+        "`polygon` (an sf object).\n",
+        "  Complete the REGIONAL CLIMATE DATA section of setup/2_setup_data.R ",
+        "and re-run setup/3_setup_app.R."
+      )
+    )
+
+    if (isTRUE(cr_present)) {
+      regional_rast <- tryCatch(
+        terra::unwrap(cr[["raster"]]),
+        error = function(e) NULL
+      )
+      raster_ok <- inherits(regional_rast, "SpatRaster")
+      .check(
+        "climate_regional_raster_valid",
+        raster_ok,
+        paste0(
+          "config_list$climate_regional$raster could not be unwrapped to a ",
+          "terra SpatRaster. Save it with terra::wrap(regional_rast)."
+        )
+      )
+
+      if (isTRUE(raster_ok) && is.data.frame(Dict)) {
+        climate_vars <- Dict$nameVariable[Dict$type == "Climate"]
+        raster_names <- names(regional_rast)
+        extra_layers <- setdiff(raster_names, climate_vars)
+        missing_layers <- setdiff(climate_vars, raster_names)
+
+        .check(
+          "climate_regional_layer_names_match_Dict",
+          length(raster_names) > 0 &&
+            length(extra_layers) == 0 &&
+            length(missing_layers) == 0,
+          paste0(
+            "Regional raster layer names must equal the Dict nameVariable ",
+            "values of type 'Climate'.\n",
+            if (length(extra_layers) > 0) {
+              paste0(
+                "  Raster layers with no Dict Climate row: ",
+                paste(extra_layers, collapse = ", "),
+                "\n"
+              )
+            },
+            if (length(missing_layers) > 0) {
+              paste0(
+                "  Dict Climate rows with no raster layer: ",
+                paste(missing_layers, collapse = ", "),
+                "\n"
+              )
+            },
+            "  Fix: set names(regional_rast) in setup/2_setup_data.R."
+          )
+        )
+
+        .check(
+          "climate_regional_raster_CRS_4326",
+          isTRUE(terra::same.crs(regional_rast, "EPSG:4326")),
+          paste0(
+            "The regional raster must be in EPSG:4326 (the app does no ",
+            "reprojection). Use terra::project(regional_rast, 'EPSG:4326') ",
+            "in setup/2_setup_data.R."
+          )
+        )
+      }
+
+      .check(
+        "climate_regional_polygon_CRS_4326",
+        isTRUE(sf::st_crs(cr[["polygon"]]) == sf::st_crs(4326)),
+        paste0(
+          "The regional polygon must be in EPSG:4326. Use ",
+          "sf::st_transform(regional_poly, 4326) in setup/2_setup_data.R."
+        )
+      )
+    }
   }
 
   # -------------------------------------------------------------------------

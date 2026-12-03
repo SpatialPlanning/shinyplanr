@@ -59,6 +59,22 @@ app_server <- function(input, output, session) {
     )
   }
 
+  if (isTRUE(options$mod_7climate)) {
+    shiny::observeEvent(
+      input$navbar == "Climate Information",
+      {
+        # tab_visible is TRUE whenever the Climate Information navbar tab is
+        # active; the module uses it to draw the raster on the first visit
+        # (input$navbar is not accessible inside moduleServer).
+        tab_visible_7 <- shiny::reactive(input$navbar == "Climate Information")
+        mod_7climate_server("7climate_ui_1", cfg, tab_visible = tab_visible_7)
+      },
+      once = TRUE,
+      ignoreInit = FALSE,
+      ignoreNULL = TRUE
+    )
+  }
+
   if (
     isTRUE(options$mod_4features) || isTRUE(options$mod_4features_interactive)
   ) {

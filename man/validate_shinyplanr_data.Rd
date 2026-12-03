@@ -46,6 +46,11 @@ runtime.
   \item All \code{tx_*} text fields are non-\code{NULL} character strings.
   \item Feature-type Dict rows have \code{targetMin}, \code{targetMax},
     and \code{targetInitial} values within the 0-100 range.
+  \item When \code{options$mod_7climate} is \code{TRUE}:
+    \code{climate_regional} contains a packed \code{raster} and an
+    \code{sf} \code{polygon}, both in EPSG:4326, and the raster layer names
+    equal the Dict \code{nameVariable} values of type \code{"Climate"} (in
+    both directions).
 }
 }
 

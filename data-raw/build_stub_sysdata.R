@@ -110,6 +110,7 @@ options <- list(
   include_climateChange = FALSE,
   climate_change = 0,
   visible_climateOptions = FALSE,
+  mod_7climate = FALSE,
   include_lockedArea = FALSE,
   obj_func = "min_set",
   visible_objectiveOptions = FALSE,

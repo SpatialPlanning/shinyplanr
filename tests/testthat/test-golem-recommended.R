@@ -56,6 +56,71 @@ test_that("app_ui() includes Comparison tab when options$mod_3compare is TRUE", 
   expect_match(html, "Comparison", fixed = TRUE)
 })
 
+test_that("app_ui() omits the Climate Information tab when options$mod_7climate is FALSE", {
+  .cfg_set_options(list(mod_7climate = FALSE))
+  html <- as.character(app_ui())
+  expect_false(grepl("Climate Information", html, fixed = TRUE))
+})
+
+test_that("app_ui() places Climate Information immediately before Layer Information", {
+  cfg_env <- shinyplanr:::shinyplanr_config
+  original_cr <- cfg_env$climate_regional
+  withr::defer(cfg_env$climate_regional <- original_cr)
+
+  # Minimal valid regional config: one Climate layer in Dict + tiny raster.
+  r <- terra::rast(nrows = 2, ncols = 2, vals = 1:4, crs = "EPSG:4326")
+  names(r) <- "sst"
+  cfg_env$climate_regional <- list(
+    raster = terra::wrap(r),
+    polygon = sf::st_sf(
+      geometry = sf::st_as_sfc(sf::st_bbox(r))
+    )
+  )
+  .cfg_set_options(list(mod_7climate = TRUE, mod_4features = TRUE))
+
+  html <- as.character(app_ui())
+  pos_climate <- regexpr("Climate Information", html, fixed = TRUE)[1]
+  pos_layer <- regexpr("Layer Information", html, fixed = TRUE)[1]
+  expect_gt(pos_climate, 0)
+  expect_gt(pos_layer, 0)
+  expect_lt(pos_climate, pos_layer)
+})
+
+test_that("get_pkg_config() returns climate_regional only when present", {
+  cfg_env <- shinyplanr:::shinyplanr_config
+  original_cr <- cfg_env$climate_regional
+  withr::defer({
+    if (is.null(original_cr)) {
+      if (exists("climate_regional", envir = cfg_env, inherits = FALSE)) {
+        rm("climate_regional", envir = cfg_env)
+      }
+    } else {
+      cfg_env$climate_regional <- original_cr
+    }
+  })
+
+  if (exists("climate_regional", envir = cfg_env, inherits = FALSE)) {
+    rm("climate_regional", envir = cfg_env)
+  }
+  expect_false("climate_regional" %in% names(shinyplanr:::get_pkg_config()))
+
+  cfg_env$climate_regional <- list(raster = NULL, polygon = NULL)
+  expect_true("climate_regional" %in% names(shinyplanr:::get_pkg_config()))
+})
+
+test_that("mod_7climate_server() errors clearly when climate_regional is missing", {
+  cfg <- shinyplanr:::get_pkg_config()
+  cfg$climate_regional <- NULL
+  expect_error(
+    shiny::testServer(
+      mod_7climate_server,
+      args = list(cfg = cfg, tab_visible = shiny::reactive(FALSE)),
+      NULL
+    ),
+    "climate_regional"
+  )
+})
+
 test_that("app_ui() includes Help tab when options$mod_6help is TRUE", {
   .cfg_set_options(list(mod_6help = TRUE))
   ui <- app_ui()

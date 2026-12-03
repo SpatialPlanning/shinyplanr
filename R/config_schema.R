@@ -141,6 +141,14 @@ schema_changelog <- function(from = 2L) {
 }
 
 
+# Optional keys that may be present in a config file. They are NOT required, so
+# adding one never bumps the schema version; get_pkg_config() passes them to the
+# modules when present.
+#   climate_regional: packed regional climate raster + regional polygon, used by
+#     the Climate Information tab (options$mod_7climate).
+.shinyplanr_optional_keys <- c("climate_regional")
+
+
 # Required keys that must be present in every config file.
 # Update this vector whenever .shinyplanr_schema_version is incremented.
 .shinyplanr_required_keys <- c(

@@ -63,6 +63,7 @@ Imports:
     shinyWidgets,
     spatialplanr (>= 0.7.7),
     stringr,
+    terra,
     tibble,
     tidyr,
     tidyselect,

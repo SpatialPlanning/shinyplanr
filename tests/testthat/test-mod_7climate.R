@@ -1,0 +1,130 @@
+# tests/testthat/test-mod_7climate.R
+#
+# Tests for mod_7climate_ui() and mod_7climate_server().
+#
+# NOTE: render_layer() defers all leafletProxy/output updates via
+# shinyjs::delay(0), which needs a real browser round-trip and therefore never
+# fires inside shiny::testServer() (same limitation as mod_4afeatures; see the
+# note in test-mod_4afeatures.R). These tests exercise the UI structure and the
+# reactive wiring (no error on init / input changes), not the delayed output.
+
+# Build a cfg with Climate Dict rows and a tiny synthetic regional raster.
+make_climate_cfg <- function(direction = -1) {
+  cfg <- shinyplanr:::get_pkg_config()
+
+  cfg$Dict <- data.frame(
+    nameCommon = c("SST trend", "Salinity trend"),
+    nameVariable = c("sst", "sal"),
+    category = c("Climate", "Climate"),
+    categoryID = c("Clim", "Clim"),
+    type = c("Climate", "Climate"),
+    targetInitial = c(NA, NA),
+    targetMin = c(NA, NA),
+    targetMax = c(NA, NA),
+    includeApp = c(TRUE, TRUE),
+    includeJust = c(TRUE, TRUE),
+    units = c("degC", ""),
+    justification = c("SST justification.", "Salinity justification."),
+    stringsAsFactors = FALSE
+  )
+
+  r <- terra::rast(
+    nrows = 4,
+    ncols = 4,
+    xmin = 150,
+    xmax = 160,
+    ymin = -20,
+    ymax = -10,
+    crs = "EPSG:4326",
+    nlyrs = 2
+  )
+  terra::values(r) <- cbind(1:16, 16:1)
+  names(r) <- c("sst", "sal")
+
+  poly <- sf::st_sf(
+    geometry = sf::st_as_sfc(sf::st_bbox(
+      c(xmin = 150, ymin = -20, xmax = 160, ymax = -10),
+      crs = sf::st_crs(4326)
+    ))
+  )
+
+  cfg$climate_regional <- list(raster = terra::wrap(r), polygon = poly)
+  cfg$options$direction <- direction
+  cfg$options$antimeridian <- FALSE
+  cfg$options$show_coast_overlay <- FALSE
+  # bndry in the stub is ESRI:54009; fprep_wgs84() transforms it for leaflet.
+  cfg
+}
+
+test_that("mod_7climate_ui() returns a shiny.tag.list", {
+  ui <- mod_7climate_ui(id = "test", cfg = make_climate_cfg())
+  expect_s3_class(ui, "shiny.tag.list")
+})
+
+test_that("mod_7climate_ui() formals contain 'id' and 'cfg'", {
+  fmls <- formals(mod_7climate_ui)
+  expect_true("id" %in% names(fmls))
+  expect_true("cfg" %in% names(fmls))
+})
+
+test_that("mod_7climate_ui() contains the map, layer selector and percentile slider", {
+  html <- as.character(mod_7climate_ui(id = "test", cfg = make_climate_cfg()))
+  expect_match(html, "leaflet_map", fixed = TRUE)
+  expect_match(html, "selectedLayer", fixed = TRUE)
+  expect_match(html, "percentile", fixed = TRUE)
+})
+
+test_that("mod_7climate_ui() dropdown lists only Climate Dict rows", {
+  cfg <- make_climate_cfg()
+  # Add a non-Climate row that must NOT appear in the dropdown.
+  cfg$Dict <- rbind(
+    cfg$Dict,
+    data.frame(
+      nameCommon = "A feature",
+      nameVariable = "feat_x",
+      category = "Habitat",
+      categoryID = "Hab",
+      type = "Feature",
+      targetInitial = 30,
+      targetMin = 0,
+      targetMax = 85,
+      includeApp = TRUE,
+      includeJust = TRUE,
+      units = "",
+      justification = "x",
+      stringsAsFactors = FALSE
+    )
+  )
+  html <- as.character(mod_7climate_ui(id = "test", cfg = cfg))
+  expect_match(html, "SST trend", fixed = TRUE)
+  expect_match(html, "Salinity trend", fixed = TRUE)
+  expect_false(grepl("A feature", html, fixed = TRUE))
+})
+
+test_that("mod_7climate_ui() slider label reflects direction", {
+  html_low <- as.character(mod_7climate_ui(
+    id = "test",
+    cfg = make_climate_cfg(direction = -1)
+  ))
+  html_high <- as.character(mod_7climate_ui(
+    id = "test",
+    cfg = make_climate_cfg(direction = 1)
+  ))
+  expect_match(html_low, "Lowest", fixed = TRUE)
+  expect_match(html_high, "Highest", fixed = TRUE)
+})
+
+test_that("mod_7climate_server() initialises and handles input changes without error", {
+  cfg <- make_climate_cfg()
+  expect_no_error(
+    shiny::testServer(
+      mod_7climate_server,
+      args = list(cfg = cfg, tab_visible = shiny::reactive(FALSE)),
+      {
+        session$setInputs(selectedLayer = "sst", percentile = 10)
+        session$setInputs(percentile = 40)
+        session$setInputs(selectedLayer = "sal")
+      }
+    )
+  )
+})

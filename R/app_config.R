@@ -33,7 +33,9 @@ app_sys <- function(...) {
 #' @return A named list containing all config keys (Dict, raw_sf, options,
 #'   bndry, overlay, map_theme, tx, tx_1footer, tx_2solution, tx_2targets,
 #'   tx_2cost, tx_2climate, tx_2ess, tx_6faq, tx_6technical, tx_6changelog,
-#'   schema_version, etc.) as populated by `load_config()`.
+#'   schema_version, etc.) as populated by `load_config()`. Optional keys
+#'   (currently `climate_regional`, used by the Climate Information tab) are
+#'   included only when present in the config.
 #'
 #' @seealso [load_config()] which must be called before `run_app()` to
 #'   populate the config environment that this function reads from.
@@ -41,7 +43,13 @@ app_sys <- function(...) {
 #' @noRd
 get_pkg_config <- function() {
   required <- .shinyplanr_required_keys
-  mget(required, envir = shinyplanr_config, inherits = FALSE)
+  # Optional keys are not in .shinyplanr_required_keys (so older configs stay
+  # valid, no schema bump) but must still reach the modules when present.
+  optional <- intersect(
+    .shinyplanr_optional_keys,
+    ls(shinyplanr_config, all.names = TRUE)
+  )
+  mget(c(required, optional), envir = shinyplanr_config, inherits = FALSE)
 }
 
 

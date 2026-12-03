@@ -41,7 +41,20 @@ app_ui <- function(request) {
     )
   }
 
-  if (isTRUE(options$mod_4features) || isTRUE(options$mod_4features_interactive)) {
+  # Climate Information sits immediately left of Layer Information.
+  if (isTRUE(options$mod_7climate)) {
+    tabs[["Climate Information"]] <- shiny::tabPanel(
+      "Climate Information",
+      shiny::fluidPage(
+        value = "climate",
+        mod_7climate_ui("7climate_ui_1", cfg)
+      )
+    )
+  }
+
+  if (
+    isTRUE(options$mod_4features) || isTRUE(options$mod_4features_interactive)
+  ) {
     tabs[["Layer Information"]] <- shiny::tabPanel(
       "Layer Information",
       shiny::fluidPage(
