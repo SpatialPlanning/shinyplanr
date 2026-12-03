@@ -255,20 +255,26 @@ mod_2scenario_ui <- function(id, cfg) {
         shiny::div(id = ns("sidebarSingle"), single_body),
         shinyjs::hidden(shiny::div(
           id = ns("sidebarMoo"),
-          do.call(
-            shiny::tabsetPanel,
-            c(
-              list(id = ns("moo_tabs"), type = "pills"),
-              purrr::map(
-                seq_len(options$moo_n_problems),
-                \(i) fmoo_problem_tab_ui(id, Dict, options, i)
-              ),
-              list(fmoo_settings_tab_ui(
-                id,
-                Dict,
-                options,
-                N = options$moo_n_problems
-              ))
+          # moo-problem-nav (shinyplanr.css) spaces the pills away from the
+          # toggle above and draws a rule between them and the sections below.
+          shiny::div(
+            class = "moo-problem-nav",
+            shiny::div(class = "moo-problem-nav-label", "Problems"),
+            do.call(
+              shiny::tabsetPanel,
+              c(
+                list(id = ns("moo_tabs"), type = "pills"),
+                purrr::map(
+                  seq_len(options$moo_n_problems),
+                  \(i) fmoo_problem_tab_ui(id, Dict, options, i)
+                ),
+                list(fmoo_settings_tab_ui(
+                  id,
+                  Dict,
+                  options,
+                  N = options$moo_n_problems
+                ))
+              )
             )
           )
         )),

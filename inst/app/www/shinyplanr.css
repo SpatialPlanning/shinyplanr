@@ -528,6 +528,28 @@ input[type="range"]:focus::-webkit-slider-thumb {
   background-color: color-mix(in srgb, var(--bs-primary) 10%, transparent);
 }
 
+/* Multi-objective problem pills (Scenario sidebar): a small label above the
+   pills links them to the Optimisation Type toggle; a rule below separates
+   them from the section headings in the selected tab. */
+.moo-problem-nav {
+  margin-top: 16px;
+}
+
+.moo-problem-nav-label {
+  font-size: 0.85em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--grey-700);
+  margin-bottom: 6px;
+}
+
+.moo-problem-nav > .tabbable > .nav-pills {
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--grey-700);
+}
+
 /* Tabset panels (Shiny specific) */
 .tabbable .nav-tabs .active a,
 .tabbable .nav-tabs li.active a {
