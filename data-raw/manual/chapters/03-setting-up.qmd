@@ -392,9 +392,11 @@ refugiaTarget = 1
 #### Multi-objective Optimisation (MOO)
 
 By default the Scenario tab builds and solves a single planning problem. Set
-`include_moo = TRUE` to instead let app users define several problems (each
-with its own targets, cost layer, objective and climate-smart settings) and
-solve them together with a hierarchical multi-objective approach.
+`include_moo = TRUE` to let app users choose, at the top of the Scenario
+sidebar, between Single-objective (the default) and Multiple-objective
+planning. In Multiple-objective mode users define several problems (each with
+its own targets, cost layer, objective and climate-smart settings) and solve
+them together with a hierarchical multi-objective approach.
 
 ```r
 include_moo = FALSE,         # TRUE turns on the multi-objective Scenario tab
@@ -406,11 +408,16 @@ moo_time_limit = NULL        # Optional solver time limit (whole seconds)
 
 The `moo_*` options are only read when `include_moo = TRUE`.
 
-- **Layout:** the Scenario sidebar becomes one tab per problem plus a
-  "MOO Settings" tab. Each problem has its own targets, cost layer,
+- **Toggle:** with `include_moo = TRUE` an "Optimisation Type" section at the
+  top of the sidebar lets users switch between Single-objective (default; the
+  sidebar is identical to `include_moo = FALSE`) and Multiple-objective. With
+  `include_moo = FALSE` there is no toggle. Each mode keeps its own settings;
+  they are not copied across when switching.
+- **Layout (Multiple-objective):** the sidebar becomes one tab per problem
+  plus a "MOO Settings" tab. Each problem has its own targets, cost layer,
   objective function and climate-smart settings.
-- **Shared constraints:** lock-in and lock-out areas are set once, in the
-  "MOO Settings" tab, and apply to every problem.
+- **Shared constraints:** in Multiple-objective mode, lock-in and lock-out
+  areas are set once, in the "MOO Settings" tab, and apply to every problem.
 - **Priority:** the "MOO Settings" tab shows each problem's objective and cost
   layer with a "Set Priority" dropdown (1 = solved first). The default is tab
   order. The dropdowns are linked, so priorities are always unique, from 1 to

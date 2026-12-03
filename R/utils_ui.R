@@ -827,6 +827,45 @@ fmoo_problem_summary <- function(obj_func, budget, cost_id, Dict) {
 }
 
 
+#' Build the Single / Multiple objective toggle section
+#'
+#' Shown at the top of the Scenario sidebar only when
+#' \code{options$include_moo} is \code{TRUE}. The choice (input id
+#' \code{moo_mode}: \code{"single"} or \code{"multi"}) decides which sidebar
+#' is visible and which solve path Run Analysis uses. Single is the default.
+#'
+#' @param id Character. Shiny module namespace ID (raw module id string).
+#'
+#' @return A \code{shiny::div}.
+#'
+#' @noRd
+#'
+fmoo_mode_toggle_ui <- function(id) {
+  ns <- shiny::NS(id)
+
+  shiny::div(
+    shiny::h2("Optimisation Type"),
+    shiny::p(
+      "Choose whether to plan with a single objective, or to combine ",
+      "multiple objectives (problems) that are solved in priority order. ",
+      "Settings for each type are kept separately."
+    ),
+    shinyWidgets::radioGroupButtons(
+      inputId = ns("moo_mode"),
+      label = NULL,
+      choices = c(
+        "Single-objective" = "single",
+        "Multiple-objective" = "multi"
+      ),
+      selected = "single",
+      justified = TRUE,
+      status = "primary"
+    ),
+    shiny::hr(style = "border-top: 1px solid #000000;")
+  )
+}
+
+
 #' Build the "MOO Settings" sidebar tab for the multi-objective UI
 #'
 #' Holds the settings shared by all problems:
@@ -844,10 +883,12 @@ fmoo_problem_summary <- function(obj_func, budget, cost_id, Dict) {
 #'     \code{shinyWidgets::autonumericInput()} so values outside 0-1 cannot be
 #'     typed; a cleared box sends \code{NULL}, which the server replaces with
 #'     the default;
-#'   \item the constraints (lock-in / lock-out checkboxes, unsuffixed ids
-#'     \code{checkLI_*} / \code{checkLO_*}); prioritizr unions the locked
-#'     constraints of every sub-problem, so they are set once here rather than
-#'     per problem.
+#'   \item the constraints (lock-in / lock-out checkboxes, ids
+#'     \code{checkmLI_*} / \code{checkmLO_*}, i.e. \code{num = "m"} for
+#'     \code{get_lockIn()}; distinct from the single-objective sidebar's
+#'     \code{checkLI_*} / \code{checkLO_*} because both sidebars are rendered);
+#'     prioritizr unions the locked constraints of every sub-problem, so they
+#'     are set once here rather than per problem.
 #' }
 #'
 #' The Constraints section is rendered at build time only when
@@ -872,14 +913,14 @@ fmoo_settings_tab_ui <- function(id, Dict, options, N) {
     id,
     Dict,
     "LockIn",
-    "checkLI_",
+    "checkmLI_",
     categoryOut = TRUE
   )
   check_lockOut <- fcreate_check(
     id,
     Dict,
     "LockOut",
-    "checkLO_",
+    "checkmLO_",
     categoryOut = TRUE
   )
 

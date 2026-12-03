@@ -823,13 +823,15 @@ fsetup_moo_problem_observers <- function(
     return(invisible(NULL))
   }
 
-  # Shared constraints: one mutual-exclusion observer set (D10).
+  # Shared constraints: one mutual-exclusion observer set (D10). Ids use
+  # num = "m" (checkmLI_/checkmLO_) so they differ from the single-objective
+  # sidebar's checkLI_/checkLO_ (both sidebars are rendered, D41).
   fsetup_lock_observers(
     input,
-    fcreate_check(id, Dict, "LockIn", "checkLI_", categoryOut = TRUE),
-    fcreate_check(id, Dict, "LockOut", "checkLO_", categoryOut = TRUE),
-    li_prefix = "checkLI_",
-    lo_prefix = "checkLO_"
+    fcreate_check(id, Dict, "LockIn", "checkmLI_", categoryOut = TRUE),
+    fcreate_check(id, Dict, "LockOut", "checkmLO_", categoryOut = TRUE),
+    li_prefix = "checkmLI_",
+    lo_prefix = "checkmLO_"
   )
 
   # Linked priority dropdowns: changing one swaps with the problem that held

@@ -41,7 +41,8 @@ fbuild_moo_approach <- function(mp, approach, rel_tol, priority = NULL) {
 #' \code{prioritizr::multi_problem()}, adds the chosen approach and attaches
 #' the solver to the combined object. Problem \code{i} reads its inputs with
 #' suffix \code{i} (\code{sli<i>_*}, \code{costid<i>}, \code{obj_func<i>},
-#' ...). The lock-in / lock-out constraints are shared (unsuffixed): they are
+#' ...). The lock-in / lock-out constraints are shared (ids
+#' \code{checkmLI_*} / \code{checkmLO_*}, \code{lock_id = "m"}): they are
 #' added to every sub-problem before combining, because constraints cannot be
 #' added to a \code{multi_problem()} object.
 #'
@@ -138,7 +139,7 @@ fdefine_multi_problem <- function(
   }
 
   # One problem per tab. Solver is attached to the multi_problem, not here;
-  # constraints are the shared unsuffixed ones (lock_id = "") --------------
+  # constraints are the shared MOO ones (lock_id = "m") --------------------
   problems <- purrr::map(idx, \(i) {
     clim_val <- input[[paste0("climateid", i)]]
     if (is.null(clim_val) || length(clim_val) == 0 || clim_val == "") {
@@ -152,7 +153,7 @@ fdefine_multi_problem <- function(
       name_check = paste0("sli", i, "_"),
       clim_input = clim_val,
       compare_id = as.character(i),
-      lock_id = "",
+      lock_id = "m",
       add_solver = FALSE
     )
   })

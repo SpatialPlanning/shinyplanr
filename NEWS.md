@@ -75,8 +75,12 @@
   opt-in via new optional `shinyplanr_options` keys: `include_moo` (default
   `FALSE`), `moo_n_problems` (2 or 3), `moo_approach` (currently `"hier"`),
   `moo_default_rel_tol` (default `0.05`) and `moo_time_limit` (default
-  `NULL`, no limit). When `include_moo = TRUE` the Scenario sidebar becomes
-  one tab per problem plus a "MOO Settings" tab. Each problem has its own
+  `NULL`, no limit). When `include_moo = TRUE` an "Optimisation Type" toggle
+  at the top of the Scenario sidebar lets users choose Single-objective
+  (default; the sidebar is identical to `include_moo = FALSE`) or
+  Multiple-objective. Choosing Multiple-objective shows one tab per problem
+  plus a "MOO Settings" tab, and the two modes keep independent settings.
+  Each problem has its own
   targets, cost layer, objective function and climate-smart settings;
   lock-in/lock-out constraints are shared by all problems and set in the MOO
   Settings tab, which also shows each problem's objective and cost layer with

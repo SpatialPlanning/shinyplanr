@@ -1,6 +1,6 @@
 # Plan: Multi-Objective Optimisation (MOO) in shinyplanr
 
-## Status: IN PROGRESS — Steps 1, 2, 3a, 3b and 3c implemented (Steps 2, 3a and 3c awaiting user smoke test); Step 4 (problem selector) next
+## Status: IN PROGRESS — Steps 1, 2, 3a, 3b, 3c and 3d implemented (Steps 2, 3a, 3c and 3d awaiting user smoke test); Step 4 (problem selector) next
 
 This plan spans multiple chat sessions. Each time work resumes, re-read this
 whole file first, then update the todo list and the "Progress log" section at
@@ -723,6 +723,148 @@ makes the setup legible.
       priority orders solve and the displayed targets/cost match the
       lowest-priority problem.
 
+### Step 3d — Single / Multiple objective toggle (IMPLEMENTED, smoke test pending)
+
+**Trigger (2026-12-03, user):** when `include_moo = TRUE` the user should
+choose between "Single-objective" and "Multiple-objective" at the top of the
+sidebar, in its own titled section with a description. Single is the default
+and its sidebar must look EXACTLY like the `include_moo = FALSE` sidebar. The
+MOO tabs (Problem 1..N + MOO Settings) appear only when "Multiple-objective"
+is chosen. When `include_moo = FALSE` there is no toggle and nothing changes.
+
+**Decisions to record (D39-D44):**
+- **D39 — Two sidebars, one visible:** when `include_moo` is `TRUE`, the
+  sidebar contains the toggle section, then TWO `div` wrappers:
+  `ns("sidebarSingle")` (the existing non-MOO sidebar body, unchanged) and
+  `ns("sidebarMoo")` (the MOO `tabsetPanel`, wrapped in `shinyjs::hidden()`).
+  The toggle shows/hides them with `shinyjs::toggle()`. Rejected: reusing
+  Problem 1's suffixed controls as the single problem (would not look like the
+  non-MOO sidebar) and `renderUI` re-rendering (loses input state on toggle,
+  against the project's renderUI rule).
+- **D40 — Toggle control:** a `shinyWidgets::radioGroupButtons` (or plain
+  `shiny::radioButtons`, inline) with id `ns("moo_mode")`, choices
+  `c("Single-objective" = "single", "Multiple-objective" = "multi")`,
+  `selected = "single"`, under an `h2` title (e.g. "Optimisation Type") and a
+  short description paragraph. Rendered only when `include_moo` is `TRUE`.
+  Because it sits in the sidebar above both bodies it is visible in both modes;
+  the section numbering of the single sidebar ("1. Select Feature Targets" ...)
+  is left untouched so the single body is byte-identical to non-MOO.
+- **D41 — Duplicate-id problem and fix (as built):** both bodies would
+  otherwise emit the same unsuffixed ids `checkLI_*`/`checkLO_*` (single
+  Constraints section and MOO Settings), which makes Shiny bind the wrong
+  element. The single body keeps the unsuffixed ids (it must stay identical to
+  non-MOO and every existing read uses them). The MOO Settings constraints use
+  `checkmLI_*` / `checkmLO_*`, i.e. `num = "m"` for the existing
+  `get_lockIn()`/`get_lockOut()` (they read `check<num>LI_`, so NO change to
+  those helpers was needed). Updated: `fmoo_settings_tab_ui()`, the mutual-
+  exclusion observers in `fsetup_moo_problem_observers()`, and
+  `fdefine_multi_problem()` (`lock_id = "m"`). `lock_silent`/`lock_bioregion`/
+  `lock_` toggles and `resetSlider` are already suffixed in the MOO tabs, so
+  only the checkboxes collided. A test asserts there are no duplicate input
+  ids across the two bodies.
+- **D42 — Server mode switch:** `moo_on` (static, from options) is split into
+  `moo_available <- isTRUE(options$include_moo)` and a live
+  `moo_active()` = `moo_available && identical(input$moo_mode, "multi")`.
+  Everything that currently branches on `moo_on` at server start must become
+  reactive-aware:
+  - `active_id`: `reactiveVal("")`; on Run (priority 10 observer) set to the
+    priority-N problem when `moo_active()`, else `""`. Initial value `""`
+    (previously the last problem's suffix; a MOO deployment now starts in
+    Single mode).
+  - `lock_num`: a `reactiveVal("")` set on Run to `"m"` (multi) or `""`
+    (single), read as `lock_num()` by `fdefine_problem(lock_id =)`,
+    `fplot_solution_with_constraints(num =)` and the Explore lock lookups.
+    It is a reactiveVal (not computed from the live toggle) so plots/popups keep
+    describing the analysis that was run even if the toggle is changed after
+    Run.
+  - `solveObj`/`p1Data`/`solution()`: branch on `moo_active()` evaluated inside
+    the reactive (they are already `bindEvent(input$analyse)`, so the mode at
+    click time is used; NOT reactive to the toggle alone).
+  - `targetData`, `costid_in()` etc. already use `active_id()`; no change.
+  - Observers: register BOTH the single-problem observers (unsuffixed) and the
+    MOO observers whenever `moo_available`; they act on different, both-rendered
+    inputs so there is no conflict. The `if (moo_on)/else` split around
+    `fsetup_moo_problem_observers()` vs `fsetup_climate_option_observers()` /
+    `fsetup_objective_option_observers()` / reset / lock observers becomes
+    `if (moo_available) { MOO observers }` plus the existing single observers
+    unconditionally.
+  - Lock lookups for the plot/report (`num = ""`, `get_lockIn(input)`): these
+    must read the MOO constraints (D41 prefix) when `moo_active()` and the
+    single constraints otherwise. Add one helper `lock_num()` (like
+    `active_id`) rather than editing every call site separately; audit with
+    `search_files` for `get_lockIn|get_lockOut|fplot_solution_with_constraints`.
+- **D43 — Show/hide wiring:** one `observeEvent(input$moo_mode, ...)` in the
+  server (only when `moo_available`) that calls
+  `shinyjs::toggle(id = "sidebarSingle", condition = ...)` and the same for
+  `sidebarMoo`; `ignoreInit = FALSE` is unnecessary since the initial state is
+  correct from the UI (`sidebarMoo` wrapped in `shinyjs::hidden()`). The
+  `fixedPanel` Run button stays outside both wrappers (D19). `fapply_ui_switches()`
+  keeps operating on the single body's `switch*` ids, which now work again in
+  Single mode (they no-oped under MOO before).
+- **D44 — Hidden inputs still report values:** (the toggle observer calls
+  `shinyjs::toggle()`; the hidden MOO wrapper carries class `shinyjs-hide`.)
+  Inputs inside a
+  `shinyjs::hidden()` div still exist in `input`, so `moo_priorities()`,
+  `moo_rel_tol<i>` etc. keep working; they are only read when `moo_active()`.
+  The MOO summary `renderUI` outputs are only evaluated when visible
+  (Shiny suspends hidden outputs), which is the desired behaviour.
+
+**Trade-offs / weaknesses:**
+- Both sidebars are in the DOM, so the page is heavier and input state for the
+  inactive mode is retained (arguably a feature: switching back and forth keeps
+  the user's selections; mention in the description text).
+- The two modes keep independent selections (single `sli_*` vs MOO `sli1_*`);
+  switching modes does NOT copy settings across. Alternatives (syncing) are out
+  of scope; state this in the docs.
+- Constraints are duplicated across modes (D41); changing them in one mode does
+  not change the other. Acceptable and consistent with independent selections.
+- `moo_n_problems` validation and the `include_moo = FALSE` byte-identity test
+  must continue to pass; the `include_moo = TRUE` UI test expectations change
+  (toggle present, both bodies present).
+
+**Tasks:**
+- [x] `R/utils_ui.R`: add `fmoo_mode_toggle_ui(id)` (title "Optimisation Type",
+      description, `shinyWidgets::radioGroupButtons` `moo_mode`, default
+      `"single"`).
+- [x] `R/mod_2scenario.R` `mod_2scenario_ui()`: refactor the non-MOO sidebar body
+      into a local `single_body` (no content change) so it can be placed either
+      directly in the sidebar (non-MOO) or inside `div(id = ns("sidebarSingle"))`
+      (MOO). When `moo_on`: toggle -> `sidebarSingle` -> `shinyjs::hidden(div(id
+      = ns("sidebarMoo"), moo tabsetPanel))` -> spacers -> run button. Non-MOO
+      output must stay byte-identical (existing identity test).
+- [x] Resolve D41: distinct MOO constraint prefix (`checkmLI_`/`checkmLO_`,
+      `num = "m"`) in `fmoo_settings_tab_ui()`, `fsetup_moo_problem_observers()`
+      and `fdefine_multi_problem()`; `get_lockIn()`/`get_lockOut()` unchanged.
+- [x] `R/mod_2scenario.R` `mod_2scenario_server()`: `moo_active()`, `lock_num`
+      (reactiveVal); `active_id` initial `""` and set on Run per mode; single
+      observers registered unconditionally and the MOO observers when
+      `include_moo`; toggle show/hide observer (D43); `solveObj`, `p1Data`,
+      `solution()` branch on `moo_active()` inside the reactive. (The static
+      `moo_on` local is kept as "MOO is available".)
+- [x] Audit every `moo_on` / `active_id` / `get_lockIn|get_lockOut` use with
+      `search_files` so none still assume MOO is static (plot, Explore
+      lock-state and popup lookups now use `lock_num()`).
+- [x] Tests (`tests/testthat/test-mod_2scenario.R`): toggle present only when
+      `include_moo = TRUE`, default `"single"`; both bodies present with
+      `sidebarMoo` hidden; no duplicate input ids across the two bodies; with
+      `moo_mode = "single"` the server uses the single path
+      (`fdefine_multi_problem()` not called, `active_id()` is `""`); with
+      `"multi"` it uses the MOO path and `active_id()` follows priority N;
+      toggle observer shows/hides the right wrapper; `include_moo = FALSE`
+      still byte-identical and has no toggle.
+- [x] Docs: update `#sec-moo` in `vignettes/ac-setting-up.qmd` and
+      `data-raw/manual/chapters/03-setting-up.qmd` (toggle, default single,
+      independent selections per mode); `NEWS.md` entry; update this plan's
+      Status line, Progress log and the "MOO Settings" description in D1/D10
+      (tabs now appear only in Multiple mode; constraints are duplicated per
+      mode, D41).
+- [x] Verify: `devtools::load_all()`, `devtools::test()`; generated templates
+      are unaffected (no template or `create_template()` change).
+- [ ] Smoke test (user): `golem::run_dev()` with `include_moo = TRUE`: Single
+      looks identical to a `FALSE` deployment and solves as before; toggling to
+      Multiple shows the tabs, hides the single sidebar and solves
+      hierarchically; toggling back keeps both modes' selections.
+
 ### Step 4 — Problem selector and per-problem MOO visualisations
 
 - [ ] Main-panel dropdown (shown only when `include_moo`) that updates
@@ -887,7 +1029,24 @@ makes the setup legible.
   No generated-template impact (no template file or `create_template()` code
   changed; `include_moo = FALSE` UI identity test still passes). **Not yet
   done:** user smoke test with `golem::run_dev()` (see Step 3c).
-- **Next: user smoke test of Steps 2, 3a and 3c, then Step 4** (problem
+- 2026-12-03: Step 3d implemented (D39-D44). `include_moo = TRUE` now shows an
+  "Optimisation Type" toggle (`moo_mode`, `radioGroupButtons`, default
+  Single-objective) at the top of the Scenario sidebar. Both the existing
+  single sidebar (unchanged, same ids as `include_moo = FALSE`) and the MOO
+  tabset are rendered; the MOO one starts hidden and a server observer swaps
+  them with `shinyjs::toggle()`. MOO constraints renamed to `checkmLI_*` /
+  `checkmLO_*` (`num = "m"`) to avoid duplicate ids. Server: `moo_active()`
+  (live toggle), `lock_num` and `active_id` set on Run, so the analysis that was
+  run is what gets reported even if the toggle changes afterwards; `solveObj`,
+  `p1Data` and `solution()` branch on the mode. Docs, vignette, manual and NEWS
+  updated. `devtools::load_all()` clean; `devtools::test()`: 1074 pass, 0
+  fail, 0 warn, 1 skip (pre-existing). No generated-template impact (no
+  template file or `create_template()` code changed; `include_moo = FALSE` UI
+  identity test still passes). **Not yet done:** user smoke test with
+  `golem::run_dev()` (see Step 3d). Behaviour change to note: a MOO deployment
+  now starts in Single mode, so `active_id()` is `""` until Run is clicked in
+  Multiple mode.
+- **Next: user smoke test of Steps 2, 3a, 3c and 3d, then Step 4** (problem
   selector and per-problem MOO visualisations; confirm scope with the user
   first). Step 4 note: the selector must override `active_id` (now a
-  `reactiveVal`), and cached plots must be keyed on it.
+  `reactiveVal`) in Multiple mode only, and cached plots must be keyed on it.

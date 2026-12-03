@@ -282,15 +282,83 @@ test_that("mod_2scenario_ui() renders one suffixed tab per problem plus MOO Sett
     }
     # No problem N+1.
     expect_false(grepl(paste0("Problem ", n + 1), html, fixed = TRUE))
-    # Unsuffixed single-problem inputs are not rendered.
-    expect_false(grepl('id="m-costid"', html, fixed = TRUE))
-    expect_false(grepl('id="m-resetSlider"', html, fixed = TRUE))
   }
 })
 
-test_that("mod_2scenario_ui() renders shared constraints once with unsuffixed ids under MOO", {
-  html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(3)))
+test_that("mod_2scenario_ui() renders the Single / Multiple toggle only when include_moo is TRUE", {
+  html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(2)))
+  expect_match(html, "Optimisation Type", fixed = TRUE)
+  expect_equal(count_matches('id="m-moo_mode"', html), 1L)
+  expect_match(html, "Single-objective", fixed = TRUE)
+  expect_match(html, "Multiple-objective", fixed = TRUE)
+  # Single is the default selection
+  expect_match(html, 'value="single" checked', fixed = TRUE)
 
+  # No toggle when MOO is disabled (or absent)
+  expect_false(grepl(
+    "moo_mode",
+    as.character(mod_2scenario_ui(id = "m", cfg = cfg)),
+    fixed = TRUE
+  ))
+  html_false <- as.character(mod_2scenario_ui(
+    id = "m",
+    cfg = make_moo_cfg(2, include_moo = FALSE)
+  ))
+  expect_false(grepl("moo_mode", html_false, fixed = TRUE))
+  expect_false(grepl("Optimisation Type", html_false, fixed = TRUE))
+})
+
+test_that("mod_2scenario_ui() puts the toggle first, then the single sidebar, then the hidden MOO sidebar", {
+  html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(2)))
+  pos_toggle <- regexpr('id="m-moo_mode"', html, fixed = TRUE)[[1]]
+  pos_single <- regexpr('id="m-sidebarSingle"', html, fixed = TRUE)[[1]]
+  pos_moo <- regexpr('id="m-sidebarMoo"', html, fixed = TRUE)[[1]]
+  expect_true(pos_toggle > 0 && pos_toggle < pos_single)
+  expect_true(pos_single < pos_moo)
+
+  # The single sidebar is the normal non-MOO one (unsuffixed ids)...
+  expect_match(html, 'id="m-costid"', fixed = TRUE)
+  expect_match(html, 'id="m-resetSlider"', fixed = TRUE)
+  # ...and the MOO sidebar starts hidden.
+  expect_match(
+    html,
+    '<div id="m-sidebarMoo" class="shinyjs-hide"',
+    fixed = TRUE
+  )
+})
+
+test_that("mod_2scenario_ui() renders no duplicate input ids across the single and MOO sidebars", {
+  html <- as.character(mod_2scenario_ui(id = "m", cfg = make_moo_cfg(3)))
+  ids <- unlist(regmatches(html, gregexpr('id="m-[^"]+"', html)))
+  ids <- ids[!grepl("^id=\"m-tab-", ids)]
+  dups <- unique(ids[duplicated(ids)])
+  expect_length(dups, 0L)
+})
+
+test_that("mod_2scenario_ui() renders shared MOO constraints once with their own 'm' ids, separate from the single sidebar's", {
+  cfg_moo <- make_moo_cfg(3)
+  # The single sidebar renders constraints from the pre-computed config
+  # sidebar metadata (checkLI_*/checkLO_* ids).
+  cfg_moo$sidebar$scenario$check_lockIn <- fcreate_check(
+    "m",
+    cfg_moo$Dict,
+    "LockIn",
+    "checkLI_",
+    categoryOut = TRUE
+  )
+  cfg_moo$sidebar$scenario$check_lockOut <- fcreate_check(
+    "m",
+    cfg_moo$Dict,
+    "LockOut",
+    "checkLO_",
+    categoryOut = TRUE
+  )
+  html <- as.character(mod_2scenario_ui(id = "m", cfg = cfg_moo))
+
+  # MOO Settings constraints (get_lockIn(num = "m"))
+  expect_equal(count_matches('id="m-checkmLI_mpas"', html), 1L)
+  expect_equal(count_matches('id="m-checkmLO_mpas"', html), 1L)
+  # Single sidebar constraints keep the unsuffixed ids
   expect_equal(count_matches('id="m-checkLI_mpas"', html), 1L)
   expect_equal(count_matches('id="m-checkLO_mpas"', html), 1L)
   expect_false(grepl("check1LI_", html, fixed = TRUE))
@@ -306,7 +374,8 @@ test_that("mod_2scenario_ui() always renders per-problem objective controls unde
   expect_match(html, 'id="m-obj_func1"', fixed = TRUE)
   expect_match(html, 'id="m-obj_func2"', fixed = TRUE)
   expect_match(html, "objectiveBudgetPanel1", fixed = TRUE)
-  expect_false(grepl("switchMinShortfall", html, fixed = TRUE))
+  # The single sidebar keeps its static budget div (same as non-MOO)
+  expect_match(html, "switchMinShortfall", fixed = TRUE)
 })
 
 test_that("mod_2scenario_ui() numbers the MOO problem-tab objective section without gaps", {
@@ -330,10 +399,14 @@ test_that("mod_2scenario_ui() omits optional MOO sections that are not configure
   ]
   html <- as.character(mod_2scenario_ui(id = "m", cfg = cfg_moo))
 
-  expect_false(grepl("Grouped Features", html, fixed = TRUE))
-  expect_false(grepl("lock_silent", html, fixed = TRUE))
-  expect_false(grepl("lock_bioregion", html, fixed = TRUE))
-  expect_false(grepl("checkLI_", html, fixed = TRUE))
+  # Check the multi-objective sidebar only: the single sidebar (rendered from
+  # pre-computed config sidebar metadata) always carries its own hidden
+  # sections.
+  moo_html <- sub(".*id=\"m-sidebarMoo\"", "", html)
+  expect_false(grepl("Grouped Features", moo_html, fixed = TRUE))
+  expect_false(grepl("lock_silent", moo_html, fixed = TRUE))
+  expect_false(grepl("lock_bioregion", moo_html, fixed = TRUE))
+  expect_false(grepl("checkmLI_", moo_html, fixed = TRUE))
   expect_false(grepl("set in the MOO Settings tab", html, fixed = TRUE))
 })
 
@@ -563,15 +636,19 @@ test_that("mod_2scenario_server() registers dlReport as a download handler", {
 
 test_that("mod_2scenario_server() under MOO reads targets from the active (last) problem's sliders", {
   cfg_moo <- make_moo_cfg(2, include_climateChange = FALSE)
+  # Keep the solve path inert: only targetData()/active_id() are under test
+  local_mocked_bindings(fdefine_multi_problem = function(...) NULL)
 
   testServer(
     mod_2scenario_server,
     args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
     {
-      # Problem 1 and problem 2 have different targets; before any analysis
-      # active_id is the last problem ("2"), so only sli2_* drives targetData().
+      # Problem 1 and problem 2 have different targets. Run in multi mode with
+      # the default priorities: problem 2 is solved last, so only sli2_* drives
+      # targetData().
       session$setInputs(
         tabs = "1",
+        moo_mode = "multi",
         costid1 = "cost_area",
         costid2 = "cost_area",
         climateid1 = "NA",
@@ -581,8 +658,10 @@ test_that("mod_2scenario_server() under MOO reads targets from the active (last)
         sli2_feature_A = 55,
         sli2_feature_B = 65,
         silent_sli2_Sea = 25,
-        bioregion_sli2_Bioreg = 25
+        bioregion_sli2_Bioreg = 25,
+        analyse = 1
       )
+      expect_equal(active_id(), "2")
       targets <- targetData()
       expect_equal(
         targets$target[targets$feature == "feature_A"],
@@ -604,11 +683,13 @@ test_that("mod_2scenario_server() under MOO makes active_id follow the lowest-pr
     mod_2scenario_server,
     args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
     {
-      expect_equal(active_id(), "3")
+      # Nothing has been run yet: no multi-objective problem is active
+      expect_equal(active_id(), "")
 
       # Problem 2 is given the lowest priority (3 = solved last)
       session$setInputs(
         tabs = "1",
+        moo_mode = "multi",
         moo_priority1 = "1",
         moo_priority2 = "3",
         moo_priority3 = "2",
@@ -649,7 +730,7 @@ test_that("mod_2scenario_server() under MOO passes the priorities to fdefine_mul
     mod_2scenario_server,
     args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
     {
-      session$setInputs(tabs = "1", analyse = 1)
+      session$setInputs(tabs = "1", moo_mode = "multi", analyse = 1)
       solveObj()
     }
   )
@@ -661,6 +742,7 @@ test_that("mod_2scenario_server() under MOO passes the priorities to fdefine_mul
     {
       session$setInputs(
         tabs = "1",
+        moo_mode = "multi",
         moo_priority1 = "3",
         moo_priority2 = "1",
         moo_priority3 = "2",
@@ -699,6 +781,7 @@ test_that("mod_2scenario_server() under MOO passes the tolerance inputs, N and a
       # moo_rel_tol2 is cleared (NA): falls back to the default
       session$setInputs(
         tabs = "1",
+        moo_mode = "multi",
         moo_approach = "hier",
         moo_rel_tol1 = 0.2,
         moo_rel_tol2 = NA,
@@ -737,7 +820,7 @@ test_that("mod_2scenario_server() under MOO falls back to the default tolerance 
     mod_2scenario_server,
     args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
     {
-      session$setInputs(tabs = "1", analyse = 1)
+      session$setInputs(tabs = "1", moo_mode = "multi", analyse = 1)
       solveObj()
     }
   )
@@ -756,7 +839,7 @@ test_that("mod_2scenario_server() under MOO yields no solution (and no display p
     mod_2scenario_server,
     args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
     {
-      session$setInputs(tabs = "1", analyse = 1)
+      session$setInputs(tabs = "1", moo_mode = "multi", analyse = 1)
       expect_null(solveObj())
       expect_null(p1Data())
       expect_null(solution())
@@ -797,6 +880,7 @@ test_that("mod_2scenario_server() under MOO attaches the active problem's cost a
     {
       session$setInputs(
         tabs = "1",
+        moo_mode = "multi",
         costid1 = "cost_area",
         costid2 = "cost_area",
         climateid1 = "NA",
@@ -837,6 +921,122 @@ test_that("mod_2scenario_server() without MOO solves the single problem (solveOb
       expect_identical(solveObj(), sentinel)
     }
   )
+})
+
+test_that("mod_2scenario_server() with include_moo but Single-objective selected solves the single problem", {
+  cfg_moo <- make_moo_cfg(2, include_climateChange = FALSE)
+  local_mocked_bindings(
+    fdefine_multi_problem = function(...) {
+      stop("must not be called in single mode")
+    }
+  )
+  sentinel <- structure(list(), class = "sentinel_problem")
+  local_mocked_bindings(
+    fdefine_problem = function(...) sentinel,
+    fsolve_with_log = function(...) list(solution = NULL, log = "")
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      # moo_mode is "single" (the toggle default); unsuffixed sidebar inputs
+      session$setInputs(
+        tabs = "1",
+        moo_mode = "single",
+        costid = "cost_area",
+        climateid = "NA",
+        sli_feature_A = 35,
+        sli_feature_B = 45,
+        analyse = 1
+      )
+      expect_identical(solveObj(), sentinel)
+      expect_equal(active_id(), "")
+      expect_equal(lock_num(), "")
+      targets <- targetData()
+      expect_equal(targets$target[targets$feature == "feature_A"], 0.35)
+    }
+  )
+})
+
+test_that("mod_2scenario_server() with include_moo but no moo_mode input yet defaults to Single-objective", {
+  cfg_moo <- make_moo_cfg(2, include_climateChange = FALSE)
+  local_mocked_bindings(
+    fdefine_multi_problem = function(...) {
+      stop("must not be called in single mode")
+    }
+  )
+  sentinel <- structure(list(), class = "sentinel_problem")
+  local_mocked_bindings(
+    fdefine_problem = function(...) sentinel,
+    fsolve_with_log = function(...) list(solution = NULL, log = "")
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(
+        tabs = "1",
+        costid = "cost_area",
+        climateid = "NA",
+        sli_feature_A = 35,
+        analyse = 1
+      )
+      expect_identical(solveObj(), sentinel)
+    }
+  )
+})
+
+test_that("mod_2scenario_server() uses the shared 'm' constraints in multi mode and the unsuffixed ones in single mode", {
+  cfg_moo <- make_moo_cfg(2, include_climateChange = FALSE)
+  local_mocked_bindings(
+    fdefine_multi_problem = function(...) NULL,
+    # single-mode analysis: keep the solve path inert
+    fdefine_problem = function(...) NULL
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(tabs = "1", moo_mode = "multi", analyse = 1)
+      expect_equal(lock_num(), "m")
+
+      # lock_num() follows the analysis that was run, not the live toggle
+      session$setInputs(moo_mode = "single")
+      expect_equal(lock_num(), "m")
+
+      session$setInputs(analyse = 2)
+      expect_equal(lock_num(), "")
+      expect_equal(active_id(), "")
+    }
+  )
+})
+
+test_that("mod_2scenario_server() toggles the single / MOO sidebars with moo_mode", {
+  cfg_moo <- make_moo_cfg(2, include_climateChange = FALSE)
+  toggled <- list()
+  local_mocked_bindings(
+    toggle = function(id, ..., condition = TRUE) {
+      toggled[[id]] <<- c(toggled[[id]], condition)
+      invisible(NULL)
+    },
+    .package = "shinyjs"
+  )
+
+  testServer(
+    mod_2scenario_server,
+    args = list(cfg = cfg_moo, tab_visible = shiny::reactive(TRUE)),
+    {
+      session$setInputs(tabs = "1", moo_mode = "single")
+      session$setInputs(moo_mode = "multi")
+      session$setInputs(moo_mode = "single")
+    }
+  )
+
+  expect_equal(toggled$sidebarSingle, c(FALSE, TRUE))
+  expect_equal(toggled$sidebarMoo, c(TRUE, FALSE))
 })
 
 test_that("mod_2scenario_server() without MOO still reads the unsuffixed sli_ sliders", {

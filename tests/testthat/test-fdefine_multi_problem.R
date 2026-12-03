@@ -293,12 +293,12 @@ test_that("fdefine_multi_problem() shows ONE alert naming every empty problem an
   expect_false(grepl("Problem 1", alert_text, fixed = TRUE))
 })
 
-test_that("fdefine_multi_problem() applies the shared unsuffixed constraints to every sub-problem", {
+test_that("fdefine_multi_problem() applies the shared 'm' constraints to every sub-problem", {
   mp <- with_moo_mocks(
     shinyplanr:::fdefine_multi_problem(
       make_moo_sf(),
       moo_options(),
-      moo_input(checkLI_mpas = TRUE),
+      moo_input(checkmLI_mpas = TRUE),
       make_moo_dict_min(),
       N = 2,
       rel_tol = 0.05

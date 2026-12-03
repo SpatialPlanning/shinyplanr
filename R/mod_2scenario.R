@@ -75,32 +75,203 @@ mod_2scenario_ui <- function(id, cfg) {
 
   rlang::env_bind(environment(), !!!sidebar)
 
+  # The single-objective sidebar body (identical to the layout used when
+  # include_moo is FALSE). When include_moo is TRUE it is wrapped in a div that
+  # the server shows/hides with the mode toggle.
+  single_body <- shiny::tagList(
+    shiny::h2("1. Select Feature Targets"),
+    shiny::actionButton(
+      ns("resetSlider"),
+      "Reset All Features",
+      width = "100%",
+      class = "btn btn-outline-primary",
+      style = "display: block; margin-left: auto; margin-right: auto; padding:4px; font-size:120%"
+    ),
+    shiny::hr(style = "border-top: 1px solid #000000;"),
+    fcustom_sliderCategory(
+      slider_vars,
+      labelNum = 1,
+      byCategory = FALSE,
+      lock_prefix = "lock_"
+    ),
+    shinyjs::hidden(div(
+      id = ns("switchSilentFeatures"),
+      # Hidden by default; shown by the server only when SilentFeature rows
+      # exist in Dict (see utils_server.R fapply_ui_switches()). Each slider
+      # represents one category; the individual layers are never shown in the UI
+      # but all receive the same target value when the prioritisation runs.
+      shiny::h3(paste0(
+        "1.",
+        length(unique(slider_vars$category)) + 1,
+        " Grouped Features"
+      )),
+      shinyWidgets::materialSwitch(
+        inputId = ns("lock_silent"),
+        label = "Lock targets",
+        value = FALSE,
+        status = "primary"
+      ),
+      fcustom_sliderCategory(
+        slider_varsSilent,
+        labelNum = 1,
+        byCategory = TRUE
+      ),
+    )),
+    shinyjs::hidden(div(
+      id = ns("switchBioregions"),
+      # Hidden by default; shown by the server only when options$include_bioregion
+      # is TRUE (see utils_server.R fapply_ui_switches()). No UI-level conditional
+      # is needed because shinyjs::hidden() already prevents rendering until shown.
+      shiny::h3(paste0(
+        "1.",
+        length(unique(slider_vars$category)) +
+          length(unique(slider_varsSilent$category)) +
+          1,
+        " Bioregions"
+      )),
+      shinyWidgets::materialSwitch(
+        inputId = ns("lock_bioregion"),
+        label = "Lock targets",
+        value = FALSE,
+        status = "primary"
+      ),
+      fcustom_sliderCategory(
+        slider_varsBioR,
+        labelNum = 1,
+        byCategory = TRUE
+      ),
+    )),
+    shiny::hr(style = "border-top: 1px solid #000000;"),
+    shiny::h2("2. Select Cost Layer"),
+    create_fancy_dropdown(
+      id,
+      "costid",
+      Dict %>%
+        dplyr::filter(.data$type == "Cost")
+    ),
+
+    # Define Objective Function -----
+    # (the live visible_objectiveOptions version is rendered last, after
+    # Constraints -- see below)
+
+    if (!isTRUE(options$visible_objectiveOptions)) {
+      shinyjs::hidden(div(
+        id = ns("switchMinShortfall"),
+        shiny::h3("Choose a Budget"),
+        shiny::p(
+          "This analysis will use the minimum shortfall objective which aims to find the set of
+             planning units that minimize the overall shortfall for the targets for as many features
+             as possible while staying within a fixed budget."
+        ),
+        shiny::br(),
+        shiny::p(
+          "Choose the total budget (% of cost layer) for your analysis."
+        ),
+        shiny::numericInput(
+          inputId = ns("budget"),
+          label = NULL,
+          value = 30,
+          min = 0,
+          max = 100,
+          width = "50%"
+        )
+      ))
+    },
+    shinyjs::hidden(div(
+      id = ns("switchBoundaryPenalty"),
+      shiny::h4("Boundary Penalty"),
+      shiny::p("The boundary penalty tries to......"),
+      shiny::numericInput(
+        inputId = ns("boundaryPenalty"),
+        label = NULL,
+        value = 100,
+        min = 0,
+        max = 1000,
+      )
+    )),
+    if (isTRUE(options$include_climateChange)) {
+      div(
+        shiny::h2("3. Climate-smart"),
+        shiny::p("Should the spatial plan be made climate-smart?"),
+        shiny::p(
+          "NOTE: This will slow down the analysis significantly. Be patient."
+        ),
+        create_fancy_dropdown(
+          id = id,
+          id_in = "climateid",
+          Dict = Dict %>%
+            dplyr::filter(.data$type == "Climate") %>%
+            dplyr::add_row(
+              nameCommon = "Don't consider",
+              nameVariable = "NA",
+              category = "Climate",
+              type = "Climate",
+              .before = 1
+            )
+        ),
+        if (isTRUE(options$visible_climateOptions)) {
+          fclimate_options_ui(id = id, options = options, suffix = "")
+        }
+      )
+    },
+    shinyjs::hidden(div(
+      id = ns("switchConstraints"),
+      shiny::h2(paste0(LI_num, ". Constraints")),
+      shiny::p(
+        "You can also lock-in or lock-out some pre-defined areas to ensure they are either specifically included (lock-in) or excluded (lock-out) from the protected area. Planning Units outside these areas will be selected if needed to meet the targets."
+      ),
+      if (nrow(check_lockIn) > 0) {
+        shiny::h3(paste0(LI_num, ".1 Locked-In Areas"))
+      },
+      fcustom_checkCategory(check_lockIn),
+      if (nrow(check_lockOut) > 0) {
+        shiny::h3(paste0(LI_num, ".2 Locked-Out Areas"))
+      },
+      fcustom_checkCategory(check_lockOut),
+    )),
+    if (isTRUE(options$visible_objectiveOptions)) {
+      # Live objective dropdown + dynamic budget (replaces the static div).
+      div(
+        shiny::h2(paste0(obj_num, ". Objective Function")),
+        fobjective_options_ui(id = id, options = options, suffix = "")
+      )
+    }
+  )
+
   # shiny::tagList(
   # shiny::fluidPage(
   # actionLink("sidebar_button","",icon = icon("bars")
   shiny::sidebarLayout(
     if (moo_on) {
-      # Multi-objective sidebar: one tab per problem plus a MOO Settings tab
-      # (shared constraints). Built with purrr::map() over seq_len(N) so a
-      # future dynamic N only changes the N source.
+      # include_moo = TRUE: a Single / Multiple objective toggle on top, then
+      # BOTH sidebars. The single one is shown by default; the multi-objective
+      # one (one tab per problem plus a MOO Settings tab with the shared
+      # constraints) starts hidden and the server swaps them on the toggle.
+      # Built with purrr::map() over seq_len(N) so a future dynamic N only
+      # changes the N source.
       shiny::sidebarPanel(
         width = 4,
-        do.call(
-          shiny::tabsetPanel,
-          c(
-            list(id = ns("moo_tabs"), type = "pills"),
-            purrr::map(
-              seq_len(options$moo_n_problems),
-              \(i) fmoo_problem_tab_ui(id, Dict, options, i)
-            ),
-            list(fmoo_settings_tab_ui(
-              id,
-              Dict,
-              options,
-              N = options$moo_n_problems
-            ))
+        fmoo_mode_toggle_ui(id),
+        shiny::div(id = ns("sidebarSingle"), single_body),
+        shinyjs::hidden(shiny::div(
+          id = ns("sidebarMoo"),
+          do.call(
+            shiny::tabsetPanel,
+            c(
+              list(id = ns("moo_tabs"), type = "pills"),
+              purrr::map(
+                seq_len(options$moo_n_problems),
+                \(i) fmoo_problem_tab_ui(id, Dict, options, i)
+              ),
+              list(fmoo_settings_tab_ui(
+                id,
+                Dict,
+                options,
+                N = options$moo_n_problems
+              ))
+            )
           )
-        ),
+        )),
         shiny::br(), # Leave space for analysis button at bottom
         shiny::br(), # Leave space for analysis button at bottom
         run_button
@@ -108,163 +279,7 @@ mod_2scenario_ui <- function(id, cfg) {
     } else {
       shiny::sidebarPanel(
         width = 4,
-        shiny::h2("1. Select Feature Targets"),
-        shiny::actionButton(
-          ns("resetSlider"),
-          "Reset All Features",
-          width = "100%",
-          class = "btn btn-outline-primary",
-          style = "display: block; margin-left: auto; margin-right: auto; padding:4px; font-size:120%"
-        ),
-        shiny::hr(style = "border-top: 1px solid #000000;"),
-        fcustom_sliderCategory(
-          slider_vars,
-          labelNum = 1,
-          byCategory = FALSE,
-          lock_prefix = "lock_"
-        ),
-        shinyjs::hidden(div(
-          id = ns("switchSilentFeatures"),
-          # Hidden by default; shown by the server only when SilentFeature rows
-          # exist in Dict (see utils_server.R fapply_ui_switches()). Each slider
-          # represents one category; the individual layers are never shown in the UI
-          # but all receive the same target value when the prioritisation runs.
-          shiny::h3(paste0(
-            "1.",
-            length(unique(slider_vars$category)) + 1,
-            " Grouped Features"
-          )),
-          shinyWidgets::materialSwitch(
-            inputId = ns("lock_silent"),
-            label = "Lock targets",
-            value = FALSE,
-            status = "primary"
-          ),
-          fcustom_sliderCategory(
-            slider_varsSilent,
-            labelNum = 1,
-            byCategory = TRUE
-          ),
-        )),
-        shinyjs::hidden(div(
-          id = ns("switchBioregions"),
-          # Hidden by default; shown by the server only when options$include_bioregion
-          # is TRUE (see utils_server.R fapply_ui_switches()). No UI-level conditional
-          # is needed because shinyjs::hidden() already prevents rendering until shown.
-          shiny::h3(paste0(
-            "1.",
-            length(unique(slider_vars$category)) +
-              length(unique(slider_varsSilent$category)) +
-              1,
-            " Bioregions"
-          )),
-          shinyWidgets::materialSwitch(
-            inputId = ns("lock_bioregion"),
-            label = "Lock targets",
-            value = FALSE,
-            status = "primary"
-          ),
-          fcustom_sliderCategory(
-            slider_varsBioR,
-            labelNum = 1,
-            byCategory = TRUE
-          ),
-        )),
-        shiny::hr(style = "border-top: 1px solid #000000;"),
-        shiny::h2("2. Select Cost Layer"),
-        create_fancy_dropdown(
-          id,
-          "costid",
-          Dict %>%
-            dplyr::filter(.data$type == "Cost")
-        ),
-
-        # Define Objective Function -----
-        # (the live visible_objectiveOptions version is rendered last, after
-        # Constraints -- see below)
-
-        if (!isTRUE(options$visible_objectiveOptions)) {
-          shinyjs::hidden(div(
-            id = ns("switchMinShortfall"),
-            shiny::h3("Choose a Budget"),
-            shiny::p(
-              "This analysis will use the minimum shortfall objective which aims to find the set of
-                 planning units that minimize the overall shortfall for the targets for as many features
-                 as possible while staying within a fixed budget."
-            ),
-            shiny::br(),
-            shiny::p(
-              "Choose the total budget (% of cost layer) for your analysis."
-            ),
-            shiny::numericInput(
-              inputId = ns("budget"),
-              label = NULL,
-              value = 30,
-              min = 0,
-              max = 100,
-              width = "50%"
-            )
-          ))
-        },
-        shinyjs::hidden(div(
-          id = ns("switchBoundaryPenalty"),
-          shiny::h4("Boundary Penalty"),
-          shiny::p("The boundary penalty tries to......"),
-          shiny::numericInput(
-            inputId = ns("boundaryPenalty"),
-            label = NULL,
-            value = 100,
-            min = 0,
-            max = 1000,
-          )
-        )),
-        if (isTRUE(options$include_climateChange)) {
-          div(
-            shiny::h2("3. Climate-smart"),
-            shiny::p("Should the spatial plan be made climate-smart?"),
-            shiny::p(
-              "NOTE: This will slow down the analysis significantly. Be patient."
-            ),
-            create_fancy_dropdown(
-              id = id,
-              id_in = "climateid",
-              Dict = Dict %>%
-                dplyr::filter(.data$type == "Climate") %>%
-                dplyr::add_row(
-                  nameCommon = "Don't consider",
-                  nameVariable = "NA",
-                  category = "Climate",
-                  type = "Climate",
-                  .before = 1
-                )
-            ),
-            if (isTRUE(options$visible_climateOptions)) {
-              fclimate_options_ui(id = id, options = options, suffix = "")
-            }
-          )
-        },
-        shinyjs::hidden(div(
-          id = ns("switchConstraints"),
-          shiny::h2(paste0(LI_num, ". Constraints")),
-          shiny::p(
-            "You can also lock-in or lock-out some pre-defined areas to ensure they are either specifically included (lock-in) or excluded (lock-out) from the protected area. Planning Units outside these areas will be selected if needed to meet the targets."
-          ),
-          if (nrow(check_lockIn) > 0) {
-            shiny::h3(paste0(LI_num, ".1 Locked-In Areas"))
-          },
-          fcustom_checkCategory(check_lockIn),
-          if (nrow(check_lockOut) > 0) {
-            shiny::h3(paste0(LI_num, ".2 Locked-Out Areas"))
-          },
-          fcustom_checkCategory(check_lockOut),
-        )),
-        if (isTRUE(options$visible_objectiveOptions)) {
-          # Live objective dropdown + dynamic budget (replaces the static div).
-          div(
-            shiny::h2(paste0(obj_num, ". Objective Function")),
-            fobjective_options_ui(id = id, options = options, suffix = "")
-          )
-        },
+        single_body,
         shiny::br(), # Leave space for analysis button at bottom
         shiny::br(), # Leave space for analysis button at bottom
         run_button
@@ -536,15 +551,29 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     )
 
     # Multi-objective mode ----
+    # moo_on: MOO is available in this deployment (options$include_moo), i.e.
+    # the Single / Multiple toggle exists. moo_active(): the user has chosen
+    # "Multiple-objective". Both sidebars are always rendered when moo_on, so
+    # the observers for both are registered; the mode only decides what Run
+    # Analysis solves.
+    #
     # active_id is the input-id suffix of the problem the main panel reports on
-    # ("" when not MOO, so non-MOO behaviour is unchanged). Under MOO it is the
-    # problem with the lowest priority (the last one solved, whose solution
-    # hierarchical optimisation returns). It is a reactiveVal updated when
-    # Run Analysis is clicked (see below), so it always matches the analysis
-    # that was run; read it with active_id().
+    # ("" for a single problem, so non-MOO behaviour is unchanged). In multi
+    # mode it is the problem with the lowest priority (the last one solved,
+    # whose solution hierarchical optimisation returns). It is a reactiveVal
+    # updated when Run Analysis is clicked (see below), so it always matches the
+    # analysis that was run; read it with active_id().
     moo_on <- isTRUE(options$include_moo)
     moo_n <- options$moo_n_problems
-    active_id <- shiny::reactiveVal(if (moo_on) as.character(moo_n) else "")
+    moo_active <- function() moo_on && identical(input$moo_mode, "multi")
+    active_id <- shiny::reactiveVal("")
+
+    # num for get_lockIn()/get_lockOut()/fplot_solution_with_constraints(): the
+    # shared multi-objective constraints use "m", the single sidebar's "".
+    # A reactiveVal set when Run Analysis is clicked (see below), so plots and
+    # popups keep describing the analysis that was run even if the toggle is
+    # changed afterwards. Read it with lock_num().
+    lock_num <- shiny::reactiveVal("")
 
     # User priorities (1 = solved first), one per problem; a missing or invalid
     # value falls back to the tab position. Only valid priorities reach the
@@ -558,19 +587,35 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     }
 
     if (moo_on) {
-      # Report on the problem solved last (priority N). Runs before the
-      # analyse-bound reactives (priority 10) so they see the new value. If the
-      # priorities are invalid the solve is aborted anyway, so keep the
-      # previous value.
+      # Single mode: report on the single problem (""). Multi mode: report on
+      # the problem solved last (priority N). Runs before the analyse-bound
+      # reactives (priority 10) so they see the new value. If the priorities
+      # are invalid the solve is aborted anyway, so keep the previous value.
       shiny::observeEvent(
         input$analyse,
         {
+          lock_num(if (moo_active()) "m" else "")
+          if (!moo_active()) {
+            active_id("")
+            return()
+          }
           pr <- moo_priorities()
           if (setequal(pr, seq_len(moo_n))) {
             active_id(as.character(which(pr == moo_n)))
           }
         },
         priority = 10
+      )
+
+      # Swap the visible sidebar with the Single / Multiple toggle. The
+      # multi-objective sidebar starts hidden (see mod_2scenario_ui()).
+      shiny::observeEvent(
+        input$moo_mode,
+        {
+          shinyjs::toggle(id = "sidebarSingle", condition = !moo_active())
+          shinyjs::toggle(id = "sidebarMoo", condition = moo_active())
+        },
+        ignoreInit = TRUE
       )
 
       # Live one-line summary of each problem's objective and cost layer
@@ -590,7 +635,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
 
     if (moo_on) {
       # Per-problem observers (reset, locks, climate, objective) and the shared
-      # constraint observers.
+      # constraint observers for the multi-objective sidebar.
       fsetup_moo_problem_observers(
         options,
         input,
@@ -599,15 +644,17 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
         N = options$moo_n_problems,
         id = id
       )
-    } else {
-      # Show/hide the climate-smart approach controls (no-op unless
-      # options$visible_climateOptions is TRUE) ----
-      fsetup_climate_option_observers(options, input, suffix = "")
-
-      # Show/hide the budget input from the live objective dropdown (no-op unless
-      # options$visible_objectiveOptions is TRUE) ----
-      fsetup_objective_option_observers(options, input, suffix = "")
     }
+
+    # Single-problem sidebar observers (always registered; with include_moo
+    # they act on the unsuffixed ids of the single sidebar).
+    # Show/hide the climate-smart approach controls (no-op unless
+    # options$visible_climateOptions is TRUE) ----
+    fsetup_climate_option_observers(options, input, suffix = "")
+
+    # Show/hide the budget input from the live objective dropdown (no-op unless
+    # options$visible_objectiveOptions is TRUE) ----
+    fsetup_objective_option_observers(options, input, suffix = "")
 
     # Input ids of the problem being reported on (see active_id above).
     costid_in <- function() paste0("costid", active_id())
@@ -627,88 +674,86 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
 
     rlang::env_bind(environment(), !!!sidebar)
 
-    if (!moo_on) {
-      # Reset all individual feature sliders to their initial targets.
-      shiny::observeEvent(
-        input$resetSlider,
-        {
-          fresetSlider(session, slider_vars)
-          fresetSlider(session, slider_varsSilent) # silent feature category sliders
-        },
-        ignoreInit = TRUE
-      )
+    # Reset all individual feature sliders to their initial targets.
+    shiny::observeEvent(
+      input$resetSlider,
+      {
+        fresetSlider(session, slider_vars)
+        fresetSlider(session, slider_varsSilent) # silent feature category sliders
+      },
+      ignoreInit = TRUE
+    )
 
-      # Set up paired lock-in/lock-out mutual exclusion observers
-      fsetup_lock_observers(
-        input,
-        check_lockIn,
-        check_lockOut,
-        li_prefix = "checkLI_",
-        lo_prefix = "checkLO_"
-      )
+    # Set up paired lock-in/lock-out mutual exclusion observers
+    fsetup_lock_observers(
+      input,
+      check_lockIn,
+      check_lockOut,
+      li_prefix = "checkLI_",
+      lo_prefix = "checkLO_"
+    )
 
-      # Set up category lock observers — when a category lock toggle is ON,
-      # moving any slider in that category updates all others in the same category.
-      fsetup_category_lock_observers(
-        input,
-        session,
-        slider_vars,
-        lock_prefix = "lock_"
-      )
+    # Set up category lock observers — when a category lock toggle is ON,
+    # moving any slider in that category updates all others in the same category.
+    fsetup_category_lock_observers(
+      input,
+      session,
+      slider_vars,
+      lock_prefix = "lock_"
+    )
 
-      # Silent features lock: one global toggle (lock_silent) syncs all silent
-      # feature category sliders when any one of them is moved.
-      if (!is.null(slider_varsSilent) && nrow(slider_varsSilent) > 0) {
-        purrr::walk(slider_varsSilent$id_in, function(moved_id) {
-          shiny::observeEvent(
-            input[[moved_id]],
-            {
-              if (!isTRUE(input$lock_silent)) {
-                return()
+    # Silent features lock: one global toggle (lock_silent) syncs all silent
+    # feature category sliders when any one of them is moved.
+    if (!is.null(slider_varsSilent) && nrow(slider_varsSilent) > 0) {
+      purrr::walk(slider_varsSilent$id_in, function(moved_id) {
+        shiny::observeEvent(
+          input[[moved_id]],
+          {
+            if (!isTRUE(input$lock_silent)) {
+              return()
+            }
+            new_val <- input[[moved_id]]
+            others <- setdiff(slider_varsSilent$id_in, moved_id)
+            purrr::walk(others, function(other_id) {
+              current <- shiny::isolate(input[[other_id]])
+              if (!identical(current, new_val)) {
+                shiny::updateSliderInput(session, other_id, value = new_val)
               }
-              new_val <- input[[moved_id]]
-              others <- setdiff(slider_varsSilent$id_in, moved_id)
-              purrr::walk(others, function(other_id) {
-                current <- shiny::isolate(input[[other_id]])
-                if (!identical(current, new_val)) {
-                  shiny::updateSliderInput(session, other_id, value = new_val)
-                }
-              })
-            },
-            ignoreInit = TRUE
-          )
-        })
-      }
+            })
+          },
+          ignoreInit = TRUE
+        )
+      })
+    }
 
-      # Bioregion lock: one global toggle (lock_bioregion) syncs all bioregion
-      # category sliders when any one of them is moved.
-      if (!is.null(slider_varsBioR) && nrow(slider_varsBioR) > 0) {
-        purrr::walk(slider_varsBioR$id_in, function(moved_id) {
-          shiny::observeEvent(
-            input[[moved_id]],
-            {
-              if (!isTRUE(input$lock_bioregion)) {
-                return()
+    # Bioregion lock: one global toggle (lock_bioregion) syncs all bioregion
+    # category sliders when any one of them is moved.
+    if (!is.null(slider_varsBioR) && nrow(slider_varsBioR) > 0) {
+      purrr::walk(slider_varsBioR$id_in, function(moved_id) {
+        shiny::observeEvent(
+          input[[moved_id]],
+          {
+            if (!isTRUE(input$lock_bioregion)) {
+              return()
+            }
+            new_val <- input[[moved_id]]
+            others <- setdiff(slider_varsBioR$id_in, moved_id)
+            purrr::walk(others, function(other_id) {
+              current <- shiny::isolate(input[[other_id]])
+              if (!identical(current, new_val)) {
+                shiny::updateSliderInput(session, other_id, value = new_val)
               }
-              new_val <- input[[moved_id]]
-              others <- setdiff(slider_varsBioR$id_in, moved_id)
-              purrr::walk(others, function(other_id) {
-                current <- shiny::isolate(input[[other_id]])
-                if (!identical(current, new_val)) {
-                  shiny::updateSliderInput(session, other_id, value = new_val)
-                }
-              })
-            },
-            ignoreInit = TRUE
-          )
-        })
-      }
+            })
+          },
+          ignoreInit = TRUE
+        )
+      })
     }
 
     # Observe events from individual targets
     # Return targets and names for all features from sliders ---------------------------------------------------
-    # Under MOO this reads the active problem's sliders (sli<N>_...); the full
-    # multi-problem solve path is added in a later step.
+    # In multi mode this reads the active problem's sliders (sli<N>_...);
+    # otherwise the single sidebar's (sli_...).
     targetData <- shiny::reactive({
       targets <- fget_targets_expanded(
         input,
@@ -724,12 +769,12 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
     # the Targets tab would cause targetPlotData to be computed with different inputs
     # than the solution was solved with.
     # p1Data is the plain (single) problem used for REPORTING (feature
-    # representation etc.). Under MOO it is the active (last) problem; the
-    # object that is actually solved is solveObj() below.
+    # representation etc.). In multi mode it is the active (lowest-priority)
+    # problem; the object that is actually solved is solveObj() below.
     p1Data <- shiny::reactive({
-      # Under MOO an empty problem makes solveObj() NULL (alert already shown),
-      # so skip building the display problem to avoid a second alert.
-      if (moo_on && is.null(solveObj())) {
+      # In multi mode an empty problem makes solveObj() NULL (alert already
+      # shown), so skip building the display problem to avoid a second alert.
+      if (moo_active() && is.null(solveObj())) {
         return(NULL)
       }
       # Validate climate input - default to "NA" if NULL or empty
@@ -737,8 +782,8 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
       if (is.null(clim_val) || length(clim_val) == 0 || clim_val == "") {
         clim_val <- "NA"
       }
-      # Under MOO this builds the active problem's single problem (suffixed
-      # inputs, shared unsuffixed constraints) for reporting only.
+      # In multi mode this builds the active problem's single problem
+      # (suffixed inputs, shared "m" constraints) for reporting only.
       p1 <- fdefine_problem(
         targetData(),
         raw_sf,
@@ -746,20 +791,20 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
         input,
         clim_input = clim_val,
         compare_id = active_id(),
-        lock_id = ""
+        lock_id = lock_num()
       )
       return(p1)
     }) %>%
       shiny::bindEvent(input$analyse)
 
     # Object to solve ---------------------------------------------------------
-    # Non-MOO: the single problem. MOO: the hierarchical multi_problem built
-    # from all problem tabs (returns NULL, after an alert, if a problem is
-    # empty). Tolerances come from the MOO Settings tab; a cleared box (NULL
-    # or NA) falls back to the default -- 0-1 is enforced client-side by
-    # autonumericInput().
+    # Single mode: the single problem. Multi mode: the hierarchical
+    # multi_problem built from all problem tabs (returns NULL, after an alert,
+    # if a problem is empty). Tolerances come from the MOO Settings tab; a
+    # cleared box (NULL or NA) falls back to the default -- 0-1 is enforced
+    # client-side by autonumericInput().
     solveObj <- shiny::reactive({
-      if (!moo_on) {
+      if (!moo_active()) {
         return(p1Data())
       }
       n_prob <- options$moo_n_problems
@@ -799,13 +844,13 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
 
       sol <- res$solution
 
-      # Under MOO, solve() returns the planning-unit data of the FIRST
+      # In multi mode, solve() returns the planning-unit data of the FIRST
       # sub-problem only, so the active (last) problem's cost and feature
       # columns may be missing. The Cost tab, solution text and Explore popup
       # read them from the solution, so attach them from raw_sf (planning-unit
       # order is preserved by prioritizr::solve(), as relied on elsewhere in
       # this module).
-      if (moo_on && inherits(sol, "sf") && nrow(sol) == nrow(raw_sf)) {
+      if (moo_active() && inherits(sol, "sf") && nrow(sol) == nrow(raw_sf)) {
         needed <- c(input[[costid_in()]], targetData()$feature)
         missing_cols <- setdiff(
           intersect(needed, names(raw_sf)),
@@ -877,7 +922,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
         bndry = bndry,
         overlay = overlay,
         map_theme = map_theme,
-        num = "",
+        num = lock_num(),
         Dict = Dict,
         base_size = options$base_size
       )
@@ -1513,8 +1558,8 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
         # We add is_locked_in / is_locked_out as logical columns so that
         # Observer 2 (colour) and the click handler (popup) can both read
         # them without re-computing.
-        LI <- get_lockIn(input)
-        LO <- get_lockOut(input)
+        LI <- get_lockIn(input, num = lock_num())
+        LO <- get_lockOut(input, num = lock_num())
 
         raw_no_geom <- sf::st_drop_geometry(raw_sf)
 
@@ -1785,7 +1830,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
             # Identify which specific lock-in/lock-out areas this cell belongs to,
             # using nameCommon from Dict for human-readable labels.
             li_names <- if (pu_is_locked_in) {
-              li_vars <- shiny::isolate(get_lockIn(input))
+              li_vars <- shiny::isolate(get_lockIn(input, num = lock_num()))
               raw_row <- sf::st_drop_geometry(raw_sf)[
                 pu_idx[1],
                 li_vars,
@@ -1814,7 +1859,7 @@ mod_2scenario_server <- function(id, cfg, tab_visible) {
             }
 
             lo_names <- if (pu_is_locked_out) {
-              lo_vars <- shiny::isolate(get_lockOut(input))
+              lo_vars <- shiny::isolate(get_lockOut(input, num = lock_num()))
               raw_row <- sf::st_drop_geometry(raw_sf)[
                 pu_idx[1],
                 lo_vars,

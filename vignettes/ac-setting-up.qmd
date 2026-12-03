@@ -550,9 +550,11 @@ setup script prints the packed raster size.
 #### Multi-objective Optimisation (MOO) {#sec-moo}
 
 By default the Scenario tab builds and solves a single planning problem. Set
-`include_moo = TRUE` to instead let app users define several problems (each
-with its own targets, cost layer, objective and climate-smart settings) and
-solve them together with a hierarchical multi-objective approach (via
+`include_moo = TRUE` to let app users choose, at the top of the Scenario
+sidebar, between **Single-objective** (the default) and **Multiple-objective**
+planning. In Multiple-objective mode users define several problems (each with
+its own targets, cost layer, objective and climate-smart settings) and solve
+them together with a hierarchical multi-objective approach (via
 `prioritizr::multi_problem()` and `prioritizr::add_hier_approach()`).
 
 ```r
@@ -566,17 +568,28 @@ moo_time_limit = NULL        # Optional solver time limit (whole seconds)
 The `moo_*` options are only read when `include_moo = TRUE`. Existing
 deployments do not need to change anything.
 
-**What app users see.** The Scenario sidebar becomes a set of tabs: one per
-problem ("Problem 1" to "Problem N") plus a final "MOO Settings" tab. Each
-problem tab has its own feature targets, cost layer, objective function
-(Minimum set / Minimum shortfall, with a budget input for the latter),
-climate-smart settings (if enabled) and a reset button that resets only that
-problem's sliders. The Run Analysis button is available on every tab.
+**What app users see.** When `include_moo = FALSE` there is no choice to make
+and the sidebar is the usual single-objective one. When `include_moo = TRUE`
+the top of the Scenario sidebar has an "Optimisation Type" section with a
+Single-objective / Multiple-objective toggle (Single-objective is selected by
+default). In Single-objective mode the sidebar is exactly the same as when
+`include_moo = FALSE`. Choosing Multiple-objective replaces it with a set of
+tabs: one per problem ("Problem 1" to "Problem N") plus a final "MOO Settings"
+tab. Each problem tab has its own feature targets, cost layer, objective
+function (Minimum set / Minimum shortfall, with a budget input for the
+latter), climate-smart settings (if enabled) and a reset button that resets
+only that problem's sliders. The Run Analysis button is available in both
+modes and runs the analysis for the mode that is selected.
 
-**Constraints are shared.** Lock-in and lock-out areas are set once, in the
-"MOO Settings" tab, and apply to every problem (`prioritizr` combines the
-constraints of all problems for each analysis). They are only shown when
-`include_lockedArea = TRUE`.
+The two modes keep their own, independent selections: switching between them
+does not copy settings across, and switching back restores what was set
+before.
+
+**Constraints are shared.** In Multiple-objective mode, lock-in and lock-out
+areas are set once, in the "MOO Settings" tab, and apply to every problem
+(`prioritizr` combines the constraints of all problems for each analysis).
+They are separate from the single-objective constraints. They are only shown
+when `include_lockedArea = TRUE`.
 
 **Priority and tolerance.** The "MOO Settings" tab lists each problem with a
 short summary of its objective function (and budget) and cost layer, followed
