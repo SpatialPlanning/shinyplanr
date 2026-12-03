@@ -114,6 +114,63 @@ test_that("mod_7climate_ui() slider label reflects direction", {
   expect_match(html_high, "Highest", fixed = TRUE)
 })
 
+test_that("regional polygon is shifted to 0-360 when antimeridian is TRUE (and only then)", {
+  # A polygon split at the dateline, as stored in the config (-180..180).
+  poly <- sf::st_sf(
+    geometry = sf::st_sfc(
+      sf::st_polygon(list(cbind(
+        c(170, 180, 180, 170, 170),
+        c(-20, -20, -10, -10, -20)
+      ))),
+      sf::st_polygon(list(cbind(
+        c(-180, -170, -170, -180, -180),
+        c(-20, -20, -10, -10, -20)
+      ))),
+      crs = 4326
+    )
+  )
+
+  # FALSE: left untouched (still spans the world in lon).
+  bb_off <- sf::st_bbox(fprep_wgs84(poly, antimeridian = FALSE))
+  expect_equal(as.numeric(bb_off[c("xmin", "xmax")]), c(-180, 180))
+
+  # TRUE: one contiguous region either side of 180, in 0-360.
+  bb_on <- sf::st_bbox(fprep_wgs84(poly, antimeridian = TRUE))
+  expect_equal(as.numeric(bb_on[c("xmin", "xmax")]), c(170, 190))
+
+  # The input is not mutated.
+  expect_equal(as.numeric(sf::st_bbox(poly)[c("xmin", "xmax")]), c(-180, 180))
+})
+
+test_that("mod_7climate_server() frames the map on the shifted polygon when antimeridian is TRUE", {
+  cfg <- make_climate_cfg()
+  cfg$options$antimeridian <- TRUE
+  # Replace the regional polygon with one split at the dateline.
+  cfg$climate_regional$polygon <- sf::st_sf(
+    geometry = sf::st_sfc(
+      sf::st_polygon(list(cbind(
+        c(170, 180, 180, 170, 170),
+        c(-20, -20, -10, -10, -20)
+      ))),
+      sf::st_polygon(list(cbind(
+        c(-180, -170, -170, -180, -180),
+        c(-20, -20, -10, -10, -20)
+      ))),
+      crs = 4326
+    )
+  )
+  # A world-wide fit would span -180..180; the shifted region spans 170..190.
+  expect_no_error(
+    shiny::testServer(
+      mod_7climate_server,
+      args = list(cfg = cfg, tab_visible = shiny::reactive(FALSE)),
+      {
+        expect_equal(as.numeric(bbox[c("xmin", "xmax")]), c(170, 190))
+      }
+    )
+  )
+})
+
 test_that("mod_7climate_server() initialises and handles input changes without error", {
   cfg <- make_climate_cfg()
   expect_no_error(

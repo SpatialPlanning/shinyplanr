@@ -396,7 +396,7 @@ if (isTRUE(shinyplanr_options$mod_7climate)) {
   load(regional_file) # loads regional_rast_packed and regional_poly
   climate_regional <- list(
     raster = regional_rast_packed, # PackedSpatRaster (terra::wrap)
-    polygon = regional_poly # sf polygon, EPSG:4326 (0-360 if antimeridian)
+    polygon = regional_poly # sf polygon, EPSG:4326 (-180..180; the app shifts it)
   )
 }
 # [END include_climate]

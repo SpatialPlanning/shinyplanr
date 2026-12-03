@@ -141,11 +141,21 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
     ns <- session$ns
 
     # The raster was packed with terra::wrap() at setup time so it could be
-    # saved in the config RDS; unwrap it once here. It is already in EPSG:4326
-    # (0-360 when options$antimeridian is TRUE), so no reprojection is needed
-    # in the app (see setup/2_setup_data.R).
+    # saved in the config RDS; unwrap it once here. It is stored in standard
+    # EPSG:4326 (-180..180) and is NOT shifted: leaflet repeats image overlays
+    # across world copies, so it displays correctly on either side of the
+    # dateline (see setup/2_setup_data.R).
     regional_rast <- terra::unwrap(climate_regional$raster)
-    regional_poly <- climate_regional$polygon
+
+    # The regional polygon is shifted to 0-360 when options$antimeridian is
+    # TRUE, exactly like bndry/overlay below, so the outline and the map view
+    # sit on the same side of the dateline as the planning units. The raw
+    # polygon is stored in -180..180 (split at the dateline), and fitBounds()
+    # on that would frame the whole world instead of the region.
+    regional_poly <- fprep_wgs84(
+      climate_regional$polygon,
+      options$antimeridian
+    )
 
     # Direction: 1 = high values are refugia, -1 = low values are refugia.
     direction <- as.numeric(options$direction %||% -1)

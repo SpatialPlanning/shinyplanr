@@ -528,9 +528,12 @@ To enable it:
    "bbox"`) or as a polygon file (`"polygon"`); either way a single polygon
    (`regional_poly`) is used both to crop the rasters and to draw the region
    on the map. The script crops and masks the rasters, projects them to
-   EPSG:4326, and (if your region crosses the +/-180 degree line, i.e.
-   `antimeridian = TRUE`) rotates them to 0-360 longitude. The result is saved
-   to `setup/data/<country>_RegionalClimate.rda`.
+   EPSG:4326 (standard -180..180 longitude; nothing is rotated or shifted at
+   setup). If your region crosses the +/-180 degree line, set
+   `antimeridian = TRUE` in `3_setup_app.R`: the app then shifts the regional
+   polygon to 0-360 at runtime, exactly as it does for the planning-area
+   boundary, so the map is centred on the dateline. The result is saved to
+   `setup/data/<country>_RegionalClimate.rda`.
 2. **Raster layer names must equal the `nameVariable` of the `Climate` rows in
    `Dict_Feature.csv`, in both directions.** The dropdown re-uses the Dict
    labels, categories, units and justification text, and

@@ -238,13 +238,12 @@ if (regional_method == "bbox") {
 #   terra::project("EPSG:4326")
 # names(regional_rast) <- c("climate_var_1", "climate_var_2") # Dict nameVariable
 
-# 3. Antimeridian: rotate to 0-360 to match the leaflet maps ------------------
-# Set TRUE if antimeridian = TRUE in 3_setup_app.R (region crosses +/-180).
-antimeridian <- FALSE
-# if (antimeridian) {
-#   regional_rast <- terra::rotate(regional_rast, left = FALSE)
-#   regional_poly <- sf::st_shift_longitude(regional_poly)
-# }
+# 3. Antimeridian -------------------------------------------------------------
+# Keep the raster and polygon in standard EPSG:4326 (-180..180); do NOT rotate
+# or shift them here. When antimeridian = TRUE in 3_setup_app.R, the app shifts
+# the regional polygon to 0-360 at runtime (the same way it treats the
+# planning-area boundary), so the region is centred on the dateline. The raster
+# needs no shift: leaflet repeats image overlays across world copies.
 
 # 4. Check --------------------------------------------------------------------
 # terra::plot(regional_rast[[1]])

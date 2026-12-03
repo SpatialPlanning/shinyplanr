@@ -21,8 +21,9 @@
   colour overlay (lowest values when `direction = -1`, highest when
   `direction = 1`), with the planning-area boundary outlined for context.
   `setup/2_setup_data.R` has a new REGIONAL CLIMATE DATA section (bounding box
-  or polygon) that crops and projects the rasters to EPSG:4326 (rotated to
-  0-360 when `antimeridian = TRUE`). The packed rasters live in a new optional
+  or polygon) that crops and projects the rasters to EPSG:4326. When
+  `antimeridian = TRUE` the app shifts the regional polygon to 0-360 at
+  runtime, like the planning-area boundary. The packed rasters live in a new optional
   config key, `climate_regional`, so there is no config schema version change
   and existing deployments are unaffected. Raster layer names must match the
   Dict `Climate` `nameVariable` values; `validate_shinyplanr_data()` checks
