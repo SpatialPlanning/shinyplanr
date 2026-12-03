@@ -387,6 +387,30 @@ ul.nav.navbar-nav li.active a {
   box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--bs-primary) 50%, transparent);
 }
 
+/* Single / Multiple objective toggle (shinyWidgets::radioGroupButtons).
+   Unselected: clear with a primary outline. Selected: solid primary.
+   !important is needed because shinyWidgets injects its own colours. */
+.sw-radio-group-buttons-input .radiobtn {
+  background-color: transparent !important;
+  color: var(--bs-primary) !important;
+  border: 1px solid var(--bs-primary) !important;
+  box-shadow: none !important;
+}
+
+.sw-radio-group-buttons-input .radiobtn:hover {
+  background-color: color-mix(in srgb, var(--bs-primary) 10%, transparent) !important;
+}
+
+.sw-radio-group-buttons-input .radiobtn.active,
+.sw-radio-group-buttons-input .radiobtn.active:hover {
+  background-color: var(--bs-primary) !important;
+  color: var(--text-3) !important;
+}
+
+.sw-radio-group-buttons-input .radiobtn:focus {
+  box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--bs-primary) 50%, transparent) !important;
+}
+
 /* Secondary buttons */
 .btn-secondary {
   background-color: var(--grey-700);
