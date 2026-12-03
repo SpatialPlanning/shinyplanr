@@ -210,7 +210,8 @@ dat_sf <- dplyr::bind_cols(dat_sf, mpas)
 # 1. Define the regional polygon ----------------------------------------------
 # Choose ONE method. Either way the result is `regional_poly`, a single sf
 # polygon in EPSG:4326 used both to crop the rasters and to draw the region on
-# the map.
+# the map. NOTE: end any pipeline with sf::st_sf(): sf::st_union() on its own
+# returns a bare geometry set (sfc), not an sf object.
 regional_method <- "bbox" # "bbox" or "polygon"
 
 if (regional_method == "bbox") {

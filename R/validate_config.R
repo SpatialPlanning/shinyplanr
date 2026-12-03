@@ -1043,21 +1043,60 @@ validate_shinyplanr_data <- function(config_list, strict = TRUE) {
   if (isTRUE(opts[["mod_7climate"]])) {
     cr <- config_list[["climate_regional"]]
 
-    cr_present <- is.list(cr) &&
-      !is.null(cr[["raster"]]) &&
-      inherits(cr[["polygon"]], "sf")
+    # Separate checks so the message says exactly what is wrong, rather than one
+    # catch-all. Each later check is only reached when the earlier ones pass.
+    cr_is_list <- is.list(cr)
     .check(
       "climate_regional_present",
-      cr_present,
+      cr_is_list,
       paste0(
-        "options$mod_7climate is TRUE but config_list$climate_regional must ",
-        "be a list with `raster` (a terra::wrap()-ed SpatRaster) and ",
+        "options$mod_7climate is TRUE but config_list$climate_regional is ",
+        "missing (found: ",
+        if (is.null(cr)) "NULL" else class(cr)[1],
+        ").\n",
+        "  It must be a list with `raster` (a terra::wrap()-ed SpatRaster) and ",
         "`polygon` (an sf object).\n",
         "  Complete the REGIONAL CLIMATE DATA section of setup/2_setup_data.R ",
-        "and re-run setup/3_setup_app.R."
+        "(it writes setup/data/<country>_RegionalClimate.rda), then re-run ",
+        "setup/3_setup_app.R. Or set mod_7climate = FALSE."
       )
     )
 
+    cr_raster_present <- cr_is_list && !is.null(cr[["raster"]])
+    if (cr_is_list) {
+      .check(
+        "climate_regional_raster_present",
+        cr_raster_present,
+        paste0(
+          "config_list$climate_regional$raster is missing. Save it with ",
+          "terra::wrap(regional_rast) in setup/2_setup_data.R."
+        )
+      )
+    }
+
+    # A bare geometry set (sfc) is accepted as well as an sf data frame:
+    # sf::st_union(), a common last step when building the polygon, returns an
+    # sfc. 3_setup_app.R converts it to sf, and the app (via fprep_wgs84())
+    # handles either, so a config saved with an sfc still works.
+    cr_poly <- if (cr_is_list) cr[["polygon"]] else NULL
+    cr_poly_ok <- inherits(cr_poly, c("sf", "sfc"))
+    if (cr_is_list) {
+      .check(
+        "climate_regional_polygon_is_sf",
+        cr_poly_ok,
+        paste0(
+          "config_list$climate_regional$polygon must be an sf object (or an ",
+          "sfc geometry set) but is ",
+          if (is.null(cr_poly)) "missing" else class(cr_poly)[1],
+          ".\n",
+          "  Fix: build regional_poly as an sf polygon in setup/2_setup_data.R ",
+          "(see the REGIONAL CLIMATE DATA section), ending any pipeline with ",
+          "sf::st_sf()."
+        )
+      )
+    }
+
+    cr_present <- cr_is_list && cr_raster_present && cr_poly_ok
     if (isTRUE(cr_present)) {
       regional_rast <- tryCatch(
         terra::unwrap(cr[["raster"]]),

@@ -1410,6 +1410,56 @@ test_that("validate_shinyplanr_data() fails when mod_7climate is TRUE but climat
   )
 })
 
+test_that("validate_shinyplanr_data() accepts an sfc (st_union) regional polygon", {
+  cfg <- make_valid_config_climate()
+  # sf::st_union() returns a bare geometry set (sfc), not an sf data frame.
+  cfg$climate_regional$polygon <- sf::st_geometry(cfg$climate_regional$polygon)
+  expect_s3_class(cfg$climate_regional$polygon, "sfc")
+  expect_true(suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)))
+})
+
+test_that("validate_shinyplanr_data() still checks the CRS of an sfc regional polygon", {
+  cfg <- make_valid_config_climate(polygon_crs = 3857)
+  cfg$climate_regional$polygon <- sf::st_geometry(cfg$climate_regional$polygon)
+  expect_error(
+    suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+    regexp = "climate_regional_polygon_CRS_4326"
+  )
+})
+
+test_that("validate_shinyplanr_data() rejects a regional polygon that is neither sf nor sfc, with a fix", {
+  cfg <- make_valid_config_climate()
+  cfg$climate_regional$polygon <- "not a polygon"
+  err <- tryCatch(
+    suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+    error = function(e) conditionMessage(e)
+  )
+  expect_match(err, "climate_regional_polygon_is_sf", fixed = TRUE)
+  expect_match(err, "character", fixed = TRUE)
+  expect_match(err, "sf::st_sf()", fixed = TRUE)
+})
+
+test_that("validate_shinyplanr_data() names a missing climate_regional key with what was found", {
+  cfg <- make_valid_config_climate()
+  cfg$climate_regional <- NULL
+  err <- tryCatch(
+    suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+    error = function(e) conditionMessage(e)
+  )
+  expect_match(err, "climate_regional_present", fixed = TRUE)
+  expect_match(err, "NULL", fixed = TRUE)
+  expect_match(err, "RegionalClimate.rda", fixed = TRUE)
+})
+
+test_that("validate_shinyplanr_data() reports a missing raster separately from the polygon", {
+  cfg <- make_valid_config_climate()
+  cfg$climate_regional$raster <- NULL
+  expect_error(
+    suppressMessages(validate_shinyplanr_data(cfg, strict = TRUE)),
+    regexp = "climate_regional_raster_present"
+  )
+})
+
 test_that("validate_shinyplanr_data() fails when a raster layer has no Dict Climate row", {
   cfg <- make_valid_config_climate(layer_names = c("sst", "typo_layer"))
   expect_error(

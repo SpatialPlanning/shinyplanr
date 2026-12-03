@@ -394,6 +394,13 @@ if (isTRUE(shinyplanr_options$mod_7climate)) {
     )
   }
   load(regional_file) # loads regional_rast_packed and regional_poly
+
+  # sf::st_union() (a common last step when building the polygon) returns a bare
+  # geometry set (sfc), not an sf data frame. Convert it so validation and the
+  # app always receive an sf object.
+  if (inherits(regional_poly, "sfc")) {
+    regional_poly <- sf::st_sf(geometry = regional_poly)
+  }
   climate_regional <- list(
     raster = regional_rast_packed, # PackedSpatRaster (terra::wrap)
     polygon = regional_poly # sf polygon, EPSG:4326 (-180..180; the app shifts it)

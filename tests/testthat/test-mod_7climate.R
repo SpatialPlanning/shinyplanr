@@ -171,6 +171,23 @@ test_that("mod_7climate_server() frames the map on the shifted polygon when anti
   )
 })
 
+test_that("mod_7climate_server() accepts a bare sfc regional polygon (e.g. from sf::st_union())", {
+  cfg <- make_climate_cfg()
+  cfg$options$antimeridian <- TRUE
+  cfg$climate_regional$polygon <- sf::st_geometry(cfg$climate_regional$polygon)
+  expect_s3_class(cfg$climate_regional$polygon, "sfc")
+  expect_no_error(
+    shiny::testServer(
+      mod_7climate_server,
+      args = list(cfg = cfg, tab_visible = shiny::reactive(FALSE)),
+      {
+        session$setInputs(selectedLayer = "sst", percentile = 10)
+        expect_true(all(is.finite(as.numeric(bbox))))
+      }
+    )
+  )
+})
+
 test_that("mod_7climate_server() initialises and handles input changes without error", {
   cfg <- make_climate_cfg()
   expect_no_error(
