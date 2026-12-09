@@ -45,6 +45,7 @@ Imports:
     httpuv,
     leafgl,
     leaflet,
+    leaflet.extras,
     magrittr,
     patchwork,
     prioritizr (>= 9.0.1),

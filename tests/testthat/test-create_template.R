@@ -248,6 +248,68 @@ test_that("create_shinyplanr_template() creates the three setup scripts", {
   expect_true(file.exists(file.path(setup_dir, "3_setup_app.R")))
 })
 
+test_that("1_setup_enviro.R installs every runtime package the app imports", {
+  # Guards against adding a package to DESCRIPTION Imports (e.g. leaflet.extras)
+  # without adding it to the template install list, which would leave generated
+  # apps failing at runtime.
+  desc_path <- system.file("DESCRIPTION", package = "shinyplanr")
+  if (desc_path == "") {
+    desc_path <- file.path("..", "..", "DESCRIPTION")
+  }
+  skip_if_not(file.exists(desc_path))
+  imports <- read.dcf(desc_path, fields = "Imports")[1, 1] %>%
+    strsplit(",") %>%
+    unlist() %>%
+    gsub("\\(.*\\)", "", .) %>%
+    trimws()
+  imports <- imports[nzchar(imports)]
+
+  # Not listed in the CRAN install block on purpose: shinyplanr, spatialplanr
+  # and shinyWidgets come from GitHub (STEP 1); the rest are installed as
+  # dependencies of the packages that are listed.
+  exempt <- c(
+    "golem",
+    "config",
+    "htmlwidgets",
+    "httpuv",
+    "magrittr",
+    "ragg",
+    "readr",
+    "rlang",
+    "shinyWidgets",
+    "spatialplanr"
+  )
+  must_install <- setdiff(imports, exempt)
+
+  out_dir <- file.path(
+    tempdir(),
+    paste0("shinyplanr_EnviroKeep_", Sys.getpid())
+  )
+  on.exit(unlink(out_dir, recursive = TRUE), add = TRUE)
+  suppressMessages(
+    create_shinyplanr_template(
+      country = "EnviroKeep",
+      output_dir = out_dir,
+      use_renv = FALSE,
+      create_rproj = FALSE
+    )
+  )
+  env_lines <- readLines(file.path(out_dir, "setup", "1_setup_enviro.R"))
+  env_text <- paste(env_lines, collapse = "\n")
+
+  missing <- must_install[
+    !vapply(
+      must_install,
+      # Matches "pkg" and pinned forms such as "terra@1.9-27".
+      function(p) grepl(paste0("\"", p, "(@[^\"]*)?\""), env_text),
+      logical(1)
+    )
+  ]
+  expect_identical(missing, character(0))
+  # The new dependency specifically.
+  expect_match(env_text, "\"leaflet.extras\"", fixed = TRUE)
+})
+
 test_that("create_shinyplanr_template() creates setup/content/custom.css", {
   out_dir <- file.path(tempdir(), paste0("shinyplanr_CssTest_", Sys.getpid()))
   on.exit(unlink(out_dir, recursive = TRUE), add = TRUE)

@@ -123,6 +123,7 @@ renv::install(
     "bslib",
     "leafgl",
     "leaflet",
+    "leaflet.extras",
     "htmltools",
     "patchwork",
     "gridExtra",
@@ -184,6 +185,7 @@ local({
     "highs",
     "leafgl",
     "leaflet",
+    "leaflet.extras",
     "reactable",
     "bslib",
     "ggridges"

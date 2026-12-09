@@ -89,6 +89,26 @@ mod_7climate_ui <- function(id, cfg) {
           step = 1,
           post = "%",
           width = "100%"
+        ),
+        shiny::hr(style = "margin: 6px 0;"),
+        shiny::actionButton(
+          inputId = ns("recalc"),
+          label = "Recalculate for this area",
+          icon = shiny::icon("refresh"),
+          class = "btn-primary btn-sm",
+          width = "100%"
+        ),
+        shiny::actionButton(
+          inputId = ns("reset_area"),
+          label = "Reset to full region",
+          class = "btn-default btn-sm",
+          width = "100%",
+          style = "margin-top: 4px;"
+        ),
+        shiny::p(
+          "Zoom the map, or draw a box or polygon, then press Recalculate. ",
+          "A drawn shape takes priority over the visible map.",
+          style = "font-size: 0.8em; color: #555; margin: 6px 0 0 0;"
         )
       ),
 
@@ -179,8 +199,11 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
     bbox <- sf::st_bbox(regional_poly)
 
     # Local state: the debounced slider value drives the overlay so dragging
-    # does not re-mask the raster on every pixel.
-    local_rv <- shiny::reactiveValues(pct = 10)
+    # does not re-mask the raster on every pixel. `drawn_sf` is the shape the
+    # user has drawn (map space, may be NULL); `area_sf` is the area applied by
+    # the last Recalculate press (NULL = the full regional raster). Neither
+    # changes the map until the Recalculate button is pressed.
+    local_rv <- shiny::reactiveValues(pct = 10, drawn_sf = NULL, area_sf = NULL)
 
     shiny::observeEvent(
       shiny::debounce(shiny::reactive(input$percentile), 250)(),
@@ -238,8 +261,20 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           group = "climate_layer"
         )
 
-      # Refugia overlay: best x% of cells in one solid colour.
-      mask <- fclimate_percentile_mask(layer, pct, direction)
+      # Refugia overlay: best x% of cells in one solid colour. The palette and
+      # legend above stay tied to the whole regional raster; only the
+      # percentile (and so the overlay) is limited to the selected area.
+      area <- shiny::isolate(local_rv$area_sf)
+      mask <- fclimate_percentile_mask(
+        layer,
+        pct,
+        direction,
+        area = if (is.null(area)) {
+          NULL
+        } else {
+          fclimate_area_to_raster_crs(area, options$antimeridian)
+        }
+      )
       if (pct > 0 && !all(is.na(terra::values(mask, mat = FALSE)))) {
         proxy <- proxy %>%
           leaflet::addRasterImage(
@@ -269,7 +304,22 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           color = "black",
           weight = 2,
           group = "planning_outline"
-        ) %>%
+        )
+
+      # Outline of the area the percentile was calculated for (only when it
+      # differs from the full region).
+      if (!is.null(area)) {
+        proxy <- proxy %>%
+          leaflet::addPolygons(
+            data = sf::st_sf(geometry = area),
+            fill = FALSE,
+            color = "#d7301f",
+            weight = 3,
+            group = "area_outline"
+          )
+      }
+
+      proxy <- proxy %>%
         leaflet::addLegend(
           position = "bottomleft",
           pal = pal,
@@ -287,7 +337,10 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           leaflet::addLegend(
             position = "bottomleft",
             colors = overlay_colour,
-            labels = fclimate_slider_label(pct, direction),
+            labels = paste0(
+              fclimate_slider_label(pct, direction),
+              if (is.null(area)) "" else " (selected area)"
+            ),
             opacity = 1
           )
       }
@@ -330,7 +383,11 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           shiny::p(
             shiny::strong("Highlighted: "),
             fclimate_slider_label(pct, direction),
-            " (dark blue), calculated across the whole region shown.",
+            if (is.null(area)) {
+              " (dark blue), calculated across the whole region shown."
+            } else {
+              " (dark blue), calculated within the selected area (red outline)."
+            },
             style = "margin-bottom: 4px;"
           )
         )
@@ -359,6 +416,30 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           lat1 = as.numeric(bbox["ymin"]),
           lng2 = as.numeric(bbox["xmax"]),
           lat2 = as.numeric(bbox["ymax"])
+        ) %>%
+        # Draw toolbar: rectangle and polygon only, one shape at a time. Drawing
+        # only stores the shape; the Recalculate button applies it.
+        leaflet.extras::addDrawToolbar(
+          targetGroup = "drawn_area",
+          position = "topleft",
+          polylineOptions = FALSE,
+          circleOptions = FALSE,
+          markerOptions = FALSE,
+          circleMarkerOptions = FALSE,
+          rectangleOptions = leaflet.extras::drawRectangleOptions(
+            shapeOptions = leaflet.extras::drawShapeOptions(
+              color = "#d7301f",
+              fillOpacity = 0.05
+            )
+          ),
+          polygonOptions = leaflet.extras::drawPolygonOptions(
+            shapeOptions = leaflet.extras::drawShapeOptions(
+              color = "#d7301f",
+              fillOpacity = 0.05
+            )
+          ),
+          editOptions = leaflet.extras::editToolbarOptions(edit = FALSE),
+          singleFeature = TRUE
         )
     })
 
@@ -402,6 +483,57 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
       ignoreInit = TRUE,
       ignoreNULL = TRUE
     )
+
+    # --- Area of interest ----------------------------------------------------
+    # Drawing a shape only stores it (leaflet.extras allows a single feature).
+    shiny::observeEvent(
+      input$leaflet_map_draw_new_feature,
+      {
+        local_rv$drawn_sf <- fclimate_draw_to_sf(
+          input$leaflet_map_draw_new_feature
+        )
+      },
+      ignoreNULL = TRUE
+    )
+
+    shiny::observeEvent(
+      input$leaflet_map_draw_deleted_features,
+      {
+        local_rv$drawn_sf <- NULL
+      },
+      ignoreNULL = TRUE
+    )
+
+    # Recalculate: the drawn shape if there is one, otherwise the visible map,
+    # always clipped to the regional polygon.
+    shiny::observeEvent(input$recalc, {
+      area <- fclimate_resolve_area(
+        drawn_sf = local_rv$drawn_sf,
+        bounds_sf = fclimate_bounds_to_sf(input$leaflet_map_bounds),
+        regional_poly = regional_poly,
+        antimeridian = options$antimeridian
+      )
+      if (is.null(area)) {
+        shiny::showNotification(
+          paste0(
+            "The selected area does not overlap the regional data. ",
+            "Zoom to, or draw within, the dashed region outline."
+          ),
+          type = "warning"
+        )
+        return()
+      }
+      local_rv$area_sf <- area
+      shinyjs::delay(0, render_layer(input$selectedLayer, local_rv$pct))
+    })
+
+    shiny::observeEvent(input$reset_area, {
+      local_rv$drawn_sf <- NULL
+      local_rv$area_sf <- NULL
+      leaflet::leafletProxy("leaflet_map", session = session) %>%
+        leaflet::clearGroup("drawn_area")
+      shinyjs::delay(0, render_layer(input$selectedLayer, local_rv$pct))
+    })
   }) # end moduleServer
 } # end mod_7climate_server
 

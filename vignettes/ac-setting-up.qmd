@@ -513,9 +513,18 @@ Information) shows the *original* climate rasters -- not interpolated to
 planning units -- over a larger regional polygon, so users can explore how
 important climate refugia is at a regional scale. A slider highlights the
 "best" x% of cells as a solid dark-blue overlay: the lowest values when
-`direction = -1`, the highest when `direction = 1`. The threshold is calculated
-across the whole regional raster, and the planning-area boundary is drawn as an
-outline for context.
+`direction = -1`, the highest when `direction = 1`. By default the threshold is
+calculated across the whole regional raster, and the planning-area boundary is
+drawn as an outline for context.
+
+App users can narrow the area the percentile is calculated for. They either
+zoom the map, or draw a rectangle or polygon with the draw toolbar, and then
+press **Recalculate for this area**. A drawn shape takes priority over the
+visible map, and the area is always clipped to the regional polygon (the outer
+limit you set up). Nothing changes until the button is pressed, and **Reset to
+full region** restores the default. The colour palette and legend stay fixed to
+the full regional range so colours remain comparable; only the highlighted
+percentile changes.
 
 ```r
 mod_7climate = FALSE  # TRUE shows the Climate Information tab

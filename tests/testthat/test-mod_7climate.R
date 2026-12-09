@@ -74,6 +74,12 @@ test_that("mod_7climate_ui() contains the map, layer selector and percentile sli
   expect_match(html, "percentile", fixed = TRUE)
 })
 
+test_that("mod_7climate_ui() has the Recalculate and Reset buttons", {
+  html <- as.character(mod_7climate_ui(id = "test", cfg = make_climate_cfg()))
+  expect_match(html, "test-recalc", fixed = TRUE)
+  expect_match(html, "test-reset_area", fixed = TRUE)
+})
+
 test_that("mod_7climate_ui() dropdown lists only Climate Dict rows", {
   cfg <- make_climate_cfg()
   # Add a non-Climate row that must NOT appear in the dropdown.
@@ -185,6 +191,124 @@ test_that("mod_7climate_server() accepts a bare sfc regional polygon (e.g. from 
         expect_true(all(is.finite(as.numeric(bbox))))
       }
     )
+  )
+})
+
+test_that("mod_7climate_server() stores a drawn shape and applies it only on Recalculate", {
+  cfg <- make_climate_cfg()
+  feature <- list(
+    type = "Feature",
+    geometry = list(
+      type = "Polygon",
+      coordinates = list(list(
+        list(152, -18),
+        list(156, -18),
+        list(156, -14),
+        list(152, -14),
+        list(152, -18)
+      ))
+    )
+  )
+  shiny::testServer(
+    mod_7climate_server,
+    args = list(cfg = cfg, tab_visible = shiny::reactive(FALSE)),
+    {
+      session$setInputs(selectedLayer = "sst", percentile = 10)
+
+      # Drawing stores the shape but does not change the applied area.
+      session$setInputs(leaflet_map_draw_new_feature = feature)
+      expect_false(is.null(local_rv$drawn_sf))
+      expect_null(local_rv$area_sf)
+
+      # Recalculate applies it, clipped to the regional polygon.
+      session$setInputs(recalc = 1)
+      expect_false(is.null(local_rv$area_sf))
+      expect_equal(
+        as.numeric(sf::st_bbox(local_rv$area_sf)),
+        c(152, -18, 156, -14)
+      )
+
+      # Reset clears both.
+      session$setInputs(reset_area = 1)
+      expect_null(local_rv$drawn_sf)
+      expect_null(local_rv$area_sf)
+    }
+  )
+})
+
+test_that("mod_7climate_server() Recalculate uses the map bounds when nothing is drawn", {
+  cfg <- make_climate_cfg()
+  shiny::testServer(
+    mod_7climate_server,
+    args = list(cfg = cfg, tab_visible = shiny::reactive(FALSE)),
+    {
+      session$setInputs(selectedLayer = "sst", percentile = 10)
+      session$setInputs(
+        leaflet_map_bounds = list(
+          north = -12,
+          south = -18,
+          east = 158,
+          west = 152
+        )
+      )
+      session$setInputs(recalc = 1)
+      expect_equal(
+        as.numeric(sf::st_bbox(local_rv$area_sf)),
+        c(152, -18, 158, -12)
+      )
+    }
+  )
+})
+
+test_that("mod_7climate_server() Recalculate keeps the previous area when there is no overlap", {
+  cfg <- make_climate_cfg()
+  shiny::testServer(
+    mod_7climate_server,
+    args = list(cfg = cfg, tab_visible = shiny::reactive(FALSE)),
+    {
+      session$setInputs(selectedLayer = "sst", percentile = 10)
+      # No bounds yet and nothing drawn -> nothing to apply.
+      session$setInputs(recalc = 1)
+      expect_null(local_rv$area_sf)
+
+      # Bounds entirely outside the region.
+      session$setInputs(
+        leaflet_map_bounds = list(
+          north = 50,
+          south = 40,
+          east = 10,
+          west = 0
+        )
+      )
+      session$setInputs(recalc = 2)
+      expect_null(local_rv$area_sf)
+    }
+  )
+})
+
+test_that("mod_7climate_server() deleting the drawn shape clears it", {
+  cfg <- make_climate_cfg()
+  feature <- list(
+    geometry = list(
+      type = "Polygon",
+      coordinates = list(list(
+        list(152, -18),
+        list(156, -18),
+        list(156, -14),
+        list(152, -14),
+        list(152, -18)
+      ))
+    )
+  )
+  shiny::testServer(
+    mod_7climate_server,
+    args = list(cfg = cfg, tab_visible = shiny::reactive(FALSE)),
+    {
+      session$setInputs(leaflet_map_draw_new_feature = feature)
+      expect_false(is.null(local_rv$drawn_sf))
+      session$setInputs(leaflet_map_draw_deleted_features = list(1))
+      expect_null(local_rv$drawn_sf)
+    }
   )
 })
 

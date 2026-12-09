@@ -27,7 +27,13 @@
   config key, `climate_regional`, so there is no config schema version change
   and existing deployments are unaffected. Raster layer names must match the
   Dict `Climate` `nameVariable` values; `validate_shinyplanr_data()` checks
-  this. `terra` is now an Imports dependency.
+  this. `terra` is now an Imports dependency. The area the percentile is
+  calculated for can be narrowed by the user: zoom the map or draw a rectangle
+  or polygon (using the new `leaflet.extras` Imports dependency) and press
+  **Recalculate for this area**. A drawn shape takes priority over the visible
+  map, the area is always clipped to the regional polygon, and **Reset to full
+  region** restores the default. Nothing is recalculated automatically, and the
+  colour palette and legend stay fixed to the full regional range.
 
 * New "Explore" tab in the Comparison module (`mod_3compare`), matching the
   interactive Leaflet map already available in the Scenario module's Explore
