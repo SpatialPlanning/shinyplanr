@@ -848,6 +848,20 @@ div.shiny-table-output {
   white-space: nowrap !important;
 }
 
+/* Climate Information layer dropdown only: render a newline in the label as a
+   line break, in both the closed box (selected item) and the open list. The
+   box grows to fit two lines. Other dropdowns keep the nowrap rule above. */
+.climate-layer-select .selectize-input,
+.climate-layer-select .selectize-input .item,
+.climate-layer-select .selectize-dropdown-content .option {
+  white-space: pre-line !important;
+}
+.climate-layer-select .selectize-input {
+  height: auto !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
 /* Allow long option labels to wrap inside the open dropdown list */
 .selectize-dropdown-content .option {
   white-space: normal !important;

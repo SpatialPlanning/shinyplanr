@@ -39,10 +39,11 @@ mod_7climate_ui <- function(id, cfg) {
     dplyr::group_split() %>%
     purrr::set_names(purrr::map_chr(., ~ as.character(.x$category[1]))) %>%
     purrr::map(
-      # A dropdown label cannot break onto a second line, so "\n" becomes a space.
+      # Keep a real newline in the label; the .climate-layer-select CSS
+      # (shinyplanr.css) renders it as a line break.
       ~ as.list(stats::setNames(
         .x$nameVariable,
-        fclimate_name_newline(.x$nameCommon, " ")
+        fclimate_name_newline(.x$nameCommon)
       ))
     )
 
@@ -80,12 +81,15 @@ mod_7climate_ui <- function(id, cfg) {
           "Select Climate Layer",
           style = "margin-top: 0; margin-bottom: 8px;"
         ),
-        shiny::selectInput(
-          inputId = ns("selectedLayer"),
-          label = NULL,
-          choices = layer_choices,
-          multiple = FALSE,
-          width = "100%"
+        shiny::div(
+          class = "climate-layer-select",
+          shiny::selectInput(
+            inputId = ns("selectedLayer"),
+            label = NULL,
+            choices = layer_choices,
+            multiple = FALSE,
+            width = "100%"
+          )
         ),
         shiny::sliderInput(
           inputId = ns("percentile"),
