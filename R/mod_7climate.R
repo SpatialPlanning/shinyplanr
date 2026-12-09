@@ -440,6 +440,32 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           ),
           editOptions = leaflet.extras::editToolbarOptions(edit = FALSE),
           singleFeature = TRUE
+        ) %>%
+        # Make the bin delete the drawn shape straight away. Leaflet.draw's
+        # delete tool otherwise opens a Save / Cancel / Clear All sub-menu, and
+        # leaflet.extras has no R option to remove it. On click we let the plugin
+        # enter delete mode (so its handler exists), then run the same
+        # removeAllLayers() that "Clear All" runs, which fires draw:deleted and
+        # so reaches input$<map>_draw_deleted_features as before.
+        # shortcut: relies on Leaflet.draw internals (the delete-mode handler's
+        # removeAllLayers()); revisit if leaflet.extras upgrades Leaflet.draw.
+        htmlwidgets::onRender(
+          "function(el, x) {
+            var map = this;
+            var bin = el.querySelector('.leaflet-draw-edit-remove');
+            if (!bin) return;
+            bin.addEventListener('click', function() {
+              setTimeout(function() {
+                var tb = map.drawToolbar && map.drawToolbar._toolbars &&
+                  map.drawToolbar._toolbars.edit;
+                var mode = tb && tb._activeMode;
+                if (mode && mode.handler && mode.handler.removeAllLayers) {
+                  mode.handler.removeAllLayers();
+                  mode.handler.disable();
+                }
+              }, 0);
+            });
+          }"
         )
     })
 
