@@ -102,8 +102,9 @@ fadd_coast_overlay <- function(proxy, coast_overlay_wgs84, options) {
 #' @param position Control position. Default \code{"bottomleft"}.
 #' @param n Integer. Number of colour stops sampled for the gradient.
 #' @param bar_height CSS height of the bar. Default \code{NULL} sizes the bar
-#'   from the title length (at least 200px) so the rotated title never makes
-#'   the box taller than the bar.
+#'   from the longest line of the title (at least 200px). The title box is
+#'   capped at this height, so a longer line wraps into another column instead
+#'   of making the box taller than the bar.
 #'
 #' @return The \code{leafletProxy} chain with the colourbar appended.
 #'
@@ -117,11 +118,16 @@ fadd_colourbar_side_title <- function(
   n = 50,
   bar_height = NULL
 ) {
-  # The rotated title is as tall as its text is long (~7.5px per character at
-  # 12px bold). shortcut: character-count estimate, not measured; revisit if
-  # the font changes.
+  # A "\n" in the title (e.g. typed in Dict_Feature.csv) is a line break. A
+  # literal backslash + n, which is what a CSV cell holds, is converted too.
+  title <- gsub("\\n", "\n", title, fixed = TRUE)
+
+  # The rotated title is as tall as its longest line is long (~7.5px per
+  # character at 12px bold). shortcut: character-count estimate, not measured;
+  # revisit if the font changes.
   if (is.null(bar_height)) {
-    bar_height <- paste0(max(200, ceiling(nchar(title) * 7.5)), "px")
+    longest <- max(nchar(strsplit(title, "\n", fixed = TRUE)[[1]]), 0)
+    bar_height <- paste0(max(200, ceiling(longest * 7.5)), "px")
   }
   stops <- pal(seq(domain[2], domain[1], length.out = n)) # top = max
   gradient <- paste0(
@@ -163,7 +169,9 @@ fadd_colourbar_side_title <- function(
     htmltools::div(
       style = paste0(
         "writing-mode: vertical-rl; transform: rotate(180deg); ",
-        "text-align: center; font-weight: bold; font-size: 12px;"
+        "white-space: pre-line; max-height: ",
+        bar_height,
+        "; text-align: center; font-weight: bold; font-size: 12px;"
       ),
       title
     )
