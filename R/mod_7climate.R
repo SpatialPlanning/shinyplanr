@@ -44,6 +44,9 @@ mod_7climate_ui <- function(id, cfg) {
 
   direction <- as.numeric(options$direction %||% -1)
 
+  # Polygon drawing is opt-in (options$climate_polygon); absent means FALSE.
+  climate_polygon <- isTRUE(options$climate_polygon)
+
   shiny::tagList(
     shiny::div(
       style = "position: relative;",
@@ -106,7 +109,11 @@ mod_7climate_ui <- function(id, cfg) {
           style = "margin-top: 4px;"
         ),
         shiny::p(
-          "Zoom the map, or draw a box or polygon, then press Recalculate. ",
+          if (climate_polygon) {
+            "Zoom the map, or draw a box or polygon, then press Recalculate. "
+          } else {
+            "Zoom the map, or draw a box, then press Recalculate. "
+          },
           "A drawn shape takes priority over the visible map.",
           style = "font-size: 0.8em; color: #555; margin: 6px 0 0 0;"
         )
@@ -179,6 +186,9 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
 
     # Direction: 1 = high values are refugia, -1 = low values are refugia.
     direction <- as.numeric(options$direction %||% -1)
+
+    # Polygon drawing is opt-in (options$climate_polygon); absent means FALSE.
+    climate_polygon <- isTRUE(options$climate_polygon)
 
     # Planning-area boundary and coast overlay, prepared once for leaflet
     # (same helpers as the other interactive modules).
@@ -417,8 +427,9 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           lng2 = as.numeric(bbox["xmax"]),
           lat2 = as.numeric(bbox["ymax"])
         ) %>%
-        # Draw toolbar: rectangle and polygon only, one shape at a time. Drawing
-        # only stores the shape; the Recalculate button applies it.
+        # Draw toolbar: rectangle, plus polygon when options$climate_polygon is
+        # TRUE; one shape at a time. Drawing only stores the shape; the
+        # Recalculate button applies it.
         leaflet.extras::addDrawToolbar(
           targetGroup = "drawn_area",
           position = "topleft",
@@ -432,12 +443,16 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
               fillOpacity = 0.05
             )
           ),
-          polygonOptions = leaflet.extras::drawPolygonOptions(
-            shapeOptions = leaflet.extras::drawShapeOptions(
-              color = "#d7301f",
-              fillOpacity = 0.05
+          polygonOptions = if (climate_polygon) {
+            leaflet.extras::drawPolygonOptions(
+              shapeOptions = leaflet.extras::drawShapeOptions(
+                color = "#d7301f",
+                fillOpacity = 0.05
+              )
             )
-          ),
+          } else {
+            FALSE
+          },
           editOptions = leaflet.extras::editToolbarOptions(edit = FALSE),
           singleFeature = TRUE
         ) %>%

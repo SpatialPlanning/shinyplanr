@@ -107,6 +107,10 @@ shinyplanr_options <- list(
   # setup/data/{country}_RegionalClimate.rda). Raster layer names must match
   # Dict_Feature.csv nameVariable rows of type "Climate".
   mod_7climate = FALSE,
+  # climate_polygon: only used when mod_7climate is TRUE. When FALSE (default)
+  # the Climate Information map offers only the rectangle draw tool (plus
+  # zooming); set TRUE to also show the polygon draw tool.
+  climate_polygon = FALSE,
   # [END include_climate]
 
   ## Locked areas
