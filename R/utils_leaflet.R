@@ -86,3 +86,80 @@ fadd_coast_overlay <- function(proxy, coast_overlay_wgs84, options) {
     group = "coast_overlay"
   )
 }
+
+
+#' Add a vertical colourbar with a rotated title on its right
+#'
+#' \code{leaflet::addLegend()} can only place its title above the bar, so this
+#' builds the colourbar by hand and adds it with \code{leaflet::addControl()}:
+#' a CSS gradient sampled from \code{pal}, min / mid / max tick labels on the
+#' left, and the title rotated to read bottom-to-top on the right-hand side.
+#'
+#' @param proxy A \code{leaflet::leafletProxy} (or chain ending in one).
+#' @param pal A palette function from \code{leaflet::colorNumeric()}.
+#' @param domain Numeric length-2 vector, the range the palette covers.
+#' @param title Character. Colourbar title.
+#' @param position Control position. Default \code{"bottomleft"}.
+#' @param n Integer. Number of colour stops sampled for the gradient.
+#' @param bar_height CSS height of the bar. Default \code{"150px"}.
+#'
+#' @return The \code{leafletProxy} chain with the colourbar appended.
+#'
+#' @noRd
+fadd_colourbar_side_title <- function(
+  proxy,
+  pal,
+  domain,
+  title,
+  position = "bottomleft",
+  n = 50,
+  bar_height = "150px"
+) {
+  stops <- pal(seq(domain[2], domain[1], length.out = n)) # top = max
+  gradient <- paste0(
+    "linear-gradient(to bottom, ",
+    paste(stops, collapse = ", "),
+    ")"
+  )
+  ticks <- format(
+    signif(c(domain[2], mean(domain), domain[1]), 3),
+    trim = TRUE,
+    scientific = FALSE
+  )
+
+  html <- htmltools::div(
+    style = paste0(
+      "display: flex; align-items: stretch; gap: 4px; ",
+      "background: rgba(255,255,255,0.85); padding: 6px 8px; ",
+      "border-radius: 5px; box-shadow: 0 1px 5px rgba(0,0,0,0.4);"
+    ),
+    htmltools::div(
+      style = paste0(
+        "width: 16px; height: ",
+        bar_height,
+        "; background: ",
+        gradient,
+        ";"
+      )
+    ),
+    htmltools::div(
+      style = paste0(
+        "display: flex; flex-direction: column; ",
+        "justify-content: space-between; height: ",
+        bar_height,
+        "; ",
+        "font-size: 11px; line-height: 1;"
+      ),
+      lapply(ticks, htmltools::span)
+    ),
+    htmltools::div(
+      style = paste0(
+        "writing-mode: vertical-rl; transform: rotate(180deg); ",
+        "text-align: center; font-weight: bold; font-size: 12px;"
+      ),
+      title
+    )
+  )
+
+  leaflet::addControl(proxy, html = html, position = position)
+}

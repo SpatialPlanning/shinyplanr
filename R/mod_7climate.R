@@ -205,8 +205,9 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
       NULL
     }
 
-    # Solid colour for the refugia overlay and the swatch in the legend.
-    overlay_colour <- "#08306b"
+    # Solid colour for the refugia overlay and the swatch in the legend. Black
+    # so it stands out against the diverging (blue-white-red) climate palette.
+    overlay_colour <- "#000000"
 
     bbox <- sf::st_bbox(regional_poly)
 
@@ -249,9 +250,18 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
         return()
       }
 
+      # Diverging palette centred on zero: a symmetric domain puts white at 0.
+      # reverse = TRUE makes negative values blue and positive values red.
+      # shortcut: assumes zero is meaningful for every climate layer (true for
+      # anomaly / trend layers); revisit for absolute-value layers.
+      lim <- max(abs(vals), na.rm = TRUE)
+      if (lim == 0) {
+        lim <- 1 # all-zero layer: avoid a zero-width domain
+      }
       pal <- leaflet::colorNumeric(
-        palette = "YlGnBu",
-        domain = range(vals, na.rm = TRUE),
+        palette = "RdBu",
+        domain = c(-lim, lim),
+        reverse = TRUE,
         na.color = "transparent"
       )
 
@@ -331,18 +341,16 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           )
       }
 
-      proxy <- proxy %>%
-        leaflet::addLegend(
-          position = "bottomleft",
-          pal = pal,
-          values = range(vals, na.rm = TRUE),
-          title = if (nrow(layer_info) > 0) {
-            layer_info$nameCommon[1]
-          } else {
-            sel
-          },
-          opacity = 0.7
-        )
+      proxy <- fadd_colourbar_side_title(
+        proxy,
+        pal = pal,
+        domain = c(-lim, lim),
+        title = if (nrow(layer_info) > 0) {
+          layer_info$nameCommon[1]
+        } else {
+          sel
+        }
+      )
 
       if (pct > 0) {
         proxy <- proxy %>%
@@ -396,9 +404,9 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
             shiny::strong("Highlighted: "),
             fclimate_slider_label(pct, direction),
             if (is.null(area)) {
-              " (dark blue), calculated across the whole region shown."
+              " (black), calculated across the whole region shown."
             } else {
-              " (dark blue), calculated within the selected area (red outline)."
+              " (black), calculated within the selected area (red outline)."
             },
             style = "margin-bottom: 4px;"
           )
@@ -419,7 +427,14 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
 
     # --- Base map (rendered once) --------------------------------------------
     output$leaflet_map <- leaflet::renderLeaflet({
-      map <- leaflet::leaflet() %>%
+      # Finer zoom steps so the user can frame the area to recalculate for.
+      map <- leaflet::leaflet(
+        options = leaflet::leafletOptions(
+          zoomSnap = 0.25,
+          zoomDelta = 0.5,
+          wheelPxPerZoomLevel = 120
+        )
+      ) %>%
         leaflet::addProviderTiles(
           options$leaflet_provider %||% "Esri.WorldGrayCanvas"
         ) %>%

@@ -113,3 +113,26 @@ test_that("fadd_coast_overlay() falls back to default colours when options are m
     shinyplanr:::fadd_coast_overlay(proxy, coast, options = list())
   )
 })
+
+test_that("fadd_colourbar_side_title() adds one control with the title", {
+  pal <- leaflet::colorNumeric("RdBu", domain = c(-2, 2), reverse = TRUE)
+  m <- fadd_colourbar_side_title(
+    leaflet::leaflet(),
+    pal = pal,
+    domain = c(-2, 2),
+    title = "SST trend"
+  )
+  calls <- vapply(m$x$calls, function(x) x$method, character(1))
+  expect_equal(sum(calls == "addControl"), 1)
+  html <- m$x$calls[[which(calls == "addControl")]]$args[[1]]
+  expect_match(html, "SST trend", fixed = TRUE)
+  expect_match(html, "writing-mode: vertical-rl", fixed = TRUE)
+})
+
+test_that("symmetric diverging palette is white at zero", {
+  pal <- leaflet::colorNumeric("RdBu", domain = c(-3, 3), reverse = TRUE)
+  expect_equal(toupper(pal(0)), "#F7F7F7")
+  # reverse = TRUE: negative is blue, positive is red.
+  expect_gt(grDevices::col2rgb(pal(-3))["blue", ], grDevices::col2rgb(pal(-3))["red", ])
+  expect_gt(grDevices::col2rgb(pal(3))["red", ], grDevices::col2rgb(pal(3))["blue", ])
+})
