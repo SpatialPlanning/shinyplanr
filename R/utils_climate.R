@@ -266,3 +266,45 @@ fclimate_area_to_raster_crs <- function(area_sf, antimeridian = FALSE) {
 fclimate_slider_label <- function(pct, direction) {
   paste0(if (direction >= 0) "Highest " else "Lowest ", pct, "% of values")
 }
+
+
+#' Convert a literal backslash-n in a climate name to a real newline
+#'
+#' A name typed with \code{\\n} in \code{Dict_Feature.csv} reaches the app as
+#' two characters (a backslash and an \code{n}). This turns them into a real
+#' newline so each place that shows the name can decide how to render it.
+#'
+#' @param x Character vector.
+#' @param newline What to replace the break with. Default \code{"\n"} keeps a
+#'   real newline (for the colourbar title); use \code{" "} where a break
+#'   cannot be shown (e.g. a dropdown label).
+#'
+#' @return Character vector, same length as \code{x}.
+#'
+#' @noRd
+fclimate_name_newline <- function(x, newline = "\n") {
+  gsub("\\n", newline, x, fixed = TRUE)
+}
+
+
+#' Climate name as HTML, with a line break wherever the name has a newline
+#'
+#' HTML collapses a plain newline to a space, so each break becomes a
+#' \code{<br>} tag.
+#'
+#' @param x Character, length 1.
+#'
+#' @return A \code{shiny::tagList} (text pieces separated by \code{<br>}).
+#'
+#' @noRd
+fclimate_name_html <- function(x) {
+  lines <- strsplit(fclimate_name_newline(x), "\n", fixed = TRUE)[[1]]
+  out <- list()
+  for (i in seq_along(lines)) {
+    if (i > 1) {
+      out <- c(out, list(shiny::tags$br()))
+    }
+    out <- c(out, list(lines[[i]]))
+  }
+  shiny::tagList(out)
+}

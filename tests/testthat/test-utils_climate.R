@@ -279,3 +279,15 @@ test_that("fclimate_area_to_raster_crs() restores the s2 setting", {
   fclimate_area_to_raster_crs(make_box(170, -20, 190, -10), TRUE)
   expect_identical(sf::sf_use_s2(), before)
 })
+
+test_that("fclimate_name_newline() converts a literal backslash-n", {
+  expect_equal(fclimate_name_newline("a\\nb"), "a\nb")
+  expect_equal(fclimate_name_newline("a\\nb", " "), "a b")
+  expect_equal(fclimate_name_newline("no break"), "no break")
+})
+
+test_that("fclimate_name_html() puts a <br> where the name breaks", {
+  html <- as.character(fclimate_name_html("Trend\\n(SSP-585)"))
+  expect_match(html, "Trend\n<br/>\n(SSP-585)", fixed = TRUE)
+  expect_equal(as.character(fclimate_name_html("Plain")), "Plain")
+})

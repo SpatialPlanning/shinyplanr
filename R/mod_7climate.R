@@ -39,7 +39,11 @@ mod_7climate_ui <- function(id, cfg) {
     dplyr::group_split() %>%
     purrr::set_names(purrr::map_chr(., ~ as.character(.x$category[1]))) %>%
     purrr::map(
-      ~ as.list(stats::setNames(.x$nameVariable, .x$nameCommon))
+      # A dropdown label cannot break onto a second line, so "\n" becomes a space.
+      ~ as.list(stats::setNames(
+        .x$nameVariable,
+        fclimate_name_newline(.x$nameCommon, " ")
+      ))
     )
 
   direction <- as.numeric(options$direction %||% -1)
@@ -379,7 +383,10 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
         }
 
         content <- shiny::tagList(
-          shiny::h4(layer_info$nameCommon[1], style = "margin-top: 0;"),
+          shiny::h4(
+            fclimate_name_html(layer_info$nameCommon[1]),
+            style = "margin-top: 0;"
+          ),
           shiny::p(
             shiny::strong("Category: "),
             as.character(layer_info$category[1]),
