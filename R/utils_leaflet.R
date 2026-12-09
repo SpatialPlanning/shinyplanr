@@ -101,7 +101,9 @@ fadd_coast_overlay <- function(proxy, coast_overlay_wgs84, options) {
 #' @param title Character. Colourbar title.
 #' @param position Control position. Default \code{"bottomleft"}.
 #' @param n Integer. Number of colour stops sampled for the gradient.
-#' @param bar_height CSS height of the bar. Default \code{"150px"}.
+#' @param bar_height CSS height of the bar. Default \code{NULL} sizes the bar
+#'   from the title length (at least 200px) so the rotated title never makes
+#'   the box taller than the bar.
 #'
 #' @return The \code{leafletProxy} chain with the colourbar appended.
 #'
@@ -113,8 +115,14 @@ fadd_colourbar_side_title <- function(
   title,
   position = "bottomleft",
   n = 50,
-  bar_height = "150px"
+  bar_height = NULL
 ) {
+  # The rotated title is as tall as its text is long (~7.5px per character at
+  # 12px bold). shortcut: character-count estimate, not measured; revisit if
+  # the font changes.
+  if (is.null(bar_height)) {
+    bar_height <- paste0(max(200, ceiling(nchar(title) * 7.5)), "px")
+  }
   stops <- pal(seq(domain[2], domain[1], length.out = n)) # top = max
   gradient <- paste0(
     "linear-gradient(to bottom, ",
