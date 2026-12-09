@@ -108,8 +108,8 @@ shinyplanr_options <- list(
   # Dict_Feature.csv nameVariable rows of type "Climate".
   mod_7climate = FALSE,
   # climate_polygon: only used when mod_7climate is TRUE. When FALSE (default)
-  # the Climate Information map offers only the rectangle draw tool (plus
-  # zooming); set TRUE to also show the polygon draw tool.
+  # the Climate Information map has no drawing tools (rectangle, polygon and
+  # delete are all hidden) and the area is set by zooming; set TRUE to show them.
   climate_polygon = FALSE,
   # [END include_climate]
 

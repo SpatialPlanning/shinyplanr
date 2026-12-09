@@ -110,11 +110,13 @@ mod_7climate_ui <- function(id, cfg) {
         ),
         shiny::p(
           if (climate_polygon) {
-            "Zoom the map, or draw a box or polygon, then press Recalculate. "
+            paste0(
+              "Zoom the map, or draw a box or polygon, then press ",
+              "Recalculate. A drawn shape takes priority over the visible map."
+            )
           } else {
-            "Zoom the map, or draw a box, then press Recalculate. "
+            "Zoom the map, then press Recalculate."
           },
-          "A drawn shape takes priority over the visible map.",
           style = "font-size: 0.8em; color: #555; margin: 6px 0 0 0;"
         )
       ),
@@ -417,7 +419,7 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
 
     # --- Base map (rendered once) --------------------------------------------
     output$leaflet_map <- leaflet::renderLeaflet({
-      leaflet::leaflet() %>%
+      map <- leaflet::leaflet() %>%
         leaflet::addProviderTiles(
           options$leaflet_provider %||% "Esri.WorldGrayCanvas"
         ) %>%
@@ -426,10 +428,17 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           lat1 = as.numeric(bbox["ymin"]),
           lng2 = as.numeric(bbox["xmax"]),
           lat2 = as.numeric(bbox["ymax"])
-        ) %>%
-        # Draw toolbar: rectangle, plus polygon when options$climate_polygon is
-        # TRUE; one shape at a time. Drawing only stores the shape; the
-        # Recalculate button applies it.
+        )
+
+      # Drawing (rectangle, polygon and the delete bin) is opt-in via
+      # options$climate_polygon; without it the map is zoom-only.
+      if (!climate_polygon) {
+        return(map)
+      }
+
+      map %>%
+        # Draw toolbar: rectangle and polygon only, one shape at a time. Drawing
+        # only stores the shape; the Recalculate button applies it.
         leaflet.extras::addDrawToolbar(
           targetGroup = "drawn_area",
           position = "topleft",
@@ -443,16 +452,12 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
               fillOpacity = 0.05
             )
           ),
-          polygonOptions = if (climate_polygon) {
-            leaflet.extras::drawPolygonOptions(
-              shapeOptions = leaflet.extras::drawShapeOptions(
-                color = "#d7301f",
-                fillOpacity = 0.05
-              )
+          polygonOptions = leaflet.extras::drawPolygonOptions(
+            shapeOptions = leaflet.extras::drawShapeOptions(
+              color = "#d7301f",
+              fillOpacity = 0.05
             )
-          } else {
-            FALSE
-          },
+          ),
           editOptions = leaflet.extras::editToolbarOptions(edit = FALSE),
           singleFeature = TRUE
         ) %>%
