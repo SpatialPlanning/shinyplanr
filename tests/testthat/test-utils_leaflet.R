@@ -101,6 +101,24 @@ test_that("fadd_coast_overlay() adds a coast_overlay group when coast_overlay_wg
   expect_equal(call$method, "addPolygons")
 })
 
+test_that("fadd_coast_overlay() clears any existing coast_overlay group before adding", {
+  coast <- sf::st_sf(
+    geometry = sf::st_sfc(
+      sf::st_polygon(list(cbind(c(0, 1, 1, 0, 0), c(0, 0, 1, 1, 0)))),
+      crs = "EPSG:4326"
+    )
+  )
+  out <- shinyplanr:::fadd_coast_overlay(
+    leaflet::leaflet(),
+    coast,
+    options = list()
+  )
+  methods <- vapply(out$x$calls, function(x) x$method, character(1))
+  expect_equal(tail(methods, 2), c("clearGroup", "addPolygons"))
+  clear_call <- out$x$calls[[length(out$x$calls) - 1]]
+  expect_equal(clear_call$args[[1]], "coast_overlay")
+})
+
 test_that("fadd_coast_overlay() falls back to default colours when options are missing", {
   coast <- sf::st_sf(
     geometry = sf::st_sfc(
@@ -133,8 +151,14 @@ test_that("symmetric diverging palette is white at zero", {
   pal <- leaflet::colorNumeric("RdBu", domain = c(-3, 3), reverse = TRUE)
   expect_equal(toupper(pal(0)), "#F7F7F7")
   # reverse = TRUE: negative is blue, positive is red.
-  expect_gt(grDevices::col2rgb(pal(-3))["blue", ], grDevices::col2rgb(pal(-3))["red", ])
-  expect_gt(grDevices::col2rgb(pal(3))["red", ], grDevices::col2rgb(pal(3))["blue", ])
+  expect_gt(
+    grDevices::col2rgb(pal(-3))["blue", ],
+    grDevices::col2rgb(pal(-3))["red", ]
+  )
+  expect_gt(
+    grDevices::col2rgb(pal(3))["red", ],
+    grDevices::col2rgb(pal(3))["blue", ]
+  )
 })
 
 test_that("fadd_colourbar_side_title() honours newlines and caps the title height", {
@@ -153,7 +177,11 @@ test_that("fadd_colourbar_side_title() honours newlines and caps the title heigh
   html <- get_html("Trend under High Emissions\n(SSP-585; 1995-2020)")
   expect_match(html, "white-space: pre-line", fixed = TRUE)
   expect_match(html, "max-height: 200px", fixed = TRUE)
-  expect_match(html, "Trend under High Emissions\n(SSP-585; 1995-2020)", fixed = TRUE)
+  expect_match(
+    html,
+    "Trend under High Emissions\n(SSP-585; 1995-2020)",
+    fixed = TRUE
+  )
 
   # A literal backslash-n (as typed in a CSV cell) becomes a real newline.
   html_csv <- get_html("Line one\\nLine two")
@@ -165,5 +193,9 @@ test_that("fadd_colourbar_side_title() honours newlines and caps the title heigh
   expect_match(html_long, "max-height: 450px", fixed = TRUE)
 
   # An explicit bar_height is used for the cap as well.
-  expect_match(get_html("A title", bar_height = "300px"), "max-height: 300px", fixed = TRUE)
+  expect_match(
+    get_html("A title", bar_height = "300px"),
+    "max-height: 300px",
+    fixed = TRUE
+  )
 })

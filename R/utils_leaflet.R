@@ -76,6 +76,9 @@ fadd_coast_overlay <- function(proxy, coast_overlay_wgs84, options) {
   if (is.null(coast_overlay_wgs84)) {
     return(proxy)
   }
+  # leafgl::clearGlLayers() does not remove SVG groups, so without this each
+  # re-render stacks another semi-transparent copy and the fill turns black.
+  proxy <- leaflet::clearGroup(proxy, "coast_overlay")
   leaflet::addPolygons(
     proxy,
     data = coast_overlay_wgs84,
