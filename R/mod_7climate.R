@@ -172,10 +172,14 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
     # sit on the same side of the dateline as the planning units. The raw
     # polygon is stored in -180..180 (split at the dateline), and fitBounds()
     # on that would frame the whole world instead of the region.
+    # Holes (e.g. islands inside an EEZ-based polygon) are dropped once here so
+    # a recalculation area is never drawn as nested rings around them. Setup
+    # scripts also drop them; this is a backstop for user-supplied polygons.
     regional_poly <- fprep_wgs84(
       climate_regional$polygon,
       options$antimeridian
-    )
+    ) %>%
+      fclimate_drop_holes()
 
     # Direction: 1 = high values are refugia, -1 = low values are refugia.
     direction <- as.numeric(options$direction %||% -1)
@@ -196,11 +200,23 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
       NULL
     }
 
-    # Solid colour for the refugia overlay and the swatch in the legend. Black
-    # so it stands out against the diverging (blue-white-red) climate palette.
-    overlay_colour <- "#000000"
+    # Colour and opacity of the refugia overlay and the legend swatch. A light
+    # translucent grey stands out against the diverging (blue-white-red)
+    # palette without hiding the values underneath.
+    overlay_colour <- "#808080"
+    overlay_opacity <- 0.5
 
     bbox <- sf::st_bbox(regional_poly)
+
+    # Centre of the planning area for the zoomed-out marker. Planar maths (s2
+    # off) because 0-360 longitudes are not valid for s2.
+    study_centre <- local({
+      old <- sf::sf_use_s2(FALSE)
+      on.exit(sf::sf_use_s2(old), add = TRUE)
+      suppressWarnings(sf::st_centroid(sf::st_union(sf::st_geometry(
+        bndry_wgs84
+      ))))
+    })
 
     # Local state: the debounced slider value drives the overlay so dragging
     # does not re-mask the raster on every pixel. `drawn_sf` is the shape the
@@ -293,15 +309,17 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           leaflet::addRasterImage(
             mask,
             colors = overlay_colour,
-            opacity = 1,
+            opacity = overlay_opacity,
             project = TRUE,
             maxBytes = 16 * 1024 * 1024,
             group = "climate_overlay"
           )
       }
 
-      # Regional polygon (dashed) and planning-area boundary (solid), no fill
-      # so the raster stays visible beneath.
+      # Planning-area boundary (solid), no fill so the raster stays visible
+      # beneath, plus a marker at its centre so the study area can still be
+      # found when zoomed right out (hidden from zoom 7 up, where the outline
+      # itself is visible).
       proxy <- proxy %>%
         leaflet::addPolygons(
           data = bndry_wgs84,
@@ -309,7 +327,18 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           color = "black",
           weight = 2,
           group = "planning_outline"
-        )
+        ) %>%
+        leaflet::addCircleMarkers(
+          data = study_centre,
+          radius = 6,
+          color = "black",
+          weight = 2,
+          fillColor = "white",
+          fillOpacity = 1,
+          label = "Study area",
+          group = "study_marker"
+        ) %>%
+        leaflet::groupOptions("study_marker", zoomLevels = 0:6)
 
       # Outline of the area the percentile was calculated for (only when it
       # differs from the full region).
@@ -343,12 +372,12 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
             labels = paste0(
               fclimate_slider_label(pct, direction),
               if (is.null(area)) {
-                " (black), calculated across the whole region shown."
+                " (grey), calculated across the whole region shown."
               } else {
-                " (black), calculated within the selected area (red outline)."
+                " (grey), calculated within the selected area (red outline)."
               }
             ),
-            opacity = 1,
+            opacity = overlay_opacity,
             className = "info legend climate-highlight-legend"
           )
       }

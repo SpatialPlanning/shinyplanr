@@ -117,6 +117,44 @@ fclimate_draw_to_sf <- function(feature) {
 }
 
 
+#' Remove interior rings (holes) from polygons
+#'
+#' A regional polygon built from an EEZ has holes where islands sit. Those
+#' holes would otherwise be carried into the recalculation area and drawn as
+#' nested outlines around the islands. Each polygon is rebuilt from its
+#' exterior ring only. Geometry with no holes is returned unchanged.
+#'
+#' @param x An \code{sf} or \code{sfc} of \code{POLYGON}/\code{MULTIPOLYGON}
+#'   geometries.
+#'
+#' @return Same class and CRS as \code{x}, without interior rings.
+#'
+#' @noRd
+fclimate_drop_holes <- function(x) {
+  geom <- sf::st_geometry(x)
+  out <- sf::st_sfc(
+    lapply(geom, function(g) {
+      if (inherits(g, "POLYGON")) {
+        sf::st_polygon(g[1])
+      } else if (inherits(g, "MULTIPOLYGON")) {
+        sf::st_multipolygon(lapply(g, function(p) p[1]))
+      } else {
+        g
+      }
+    }),
+    crs = sf::st_crs(geom),
+    precision = sf::st_precision(geom)
+  )
+  # A bare sfc has no data frame to update; an sf needs its geometry replaced.
+  if (inherits(x, "sf")) {
+    sf::st_geometry(x) <- out
+    x
+  } else {
+    out
+  }
+}
+
+
 #' Work out the area of interest for a climate recalculation
 #'
 #' Uses the drawn shape when there is one, otherwise the visible map bounds,

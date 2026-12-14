@@ -2,6 +2,16 @@
 
 ## Bug fixes
 
+* Climate Information tab: after pressing "Recalculate for this area", the red
+  outline no longer bends around islands in nested rings. Holes in the regional
+  polygon (e.g. islands inside an EEZ-based polygon) were carried into the
+  recalculation area; they are now dropped by `fclimate_drop_holes()` when the
+  tab loads, and the `setup/2_setup_data.R` template drops them from
+  `regional_poly` before the climate raster is cropped and masked. The "lowest
+  x%" overlay is now a translucent grey instead of solid black, and a small
+  marker at the centre of the planning area keeps the study location visible
+  when the map is zoomed right out.
+
 * Fixed several display issues in the Comparison module's new "Explore" tab:
   a duplicate zoom control (one top-left, one bottom-left) is now a single
   control at bottom-left; the legend now sits at bottom-left next to the

@@ -280,6 +280,82 @@ test_that("fclimate_area_to_raster_crs() restores the s2 setting", {
   expect_identical(sf::sf_use_s2(), before)
 })
 
+# Area in plain degrees^2 from the ring coordinates (shoelace formula).
+# sf::st_area() on lon/lat data is geodesic, which is not what these tests need.
+planar_area <- function(x) {
+  ring_area <- function(m) {
+    n <- nrow(m)
+    abs(sum(m[-n, 1] * m[-1, 2] - m[-1, 1] * m[-n, 2])) / 2
+  }
+  sum(vapply(
+    sf::st_geometry(x),
+    function(g) {
+      polys <- if (inherits(g, "MULTIPOLYGON")) g else list(g)
+      sum(vapply(
+        polys,
+        function(p) ring_area(p[[1]]) - sum(vapply(p[-1], ring_area, 0)),
+        0
+      ))
+    },
+    0
+  ))
+}
+
+test_that("fclimate_drop_holes() removes interior rings from a polygon", {
+  outer <- cbind(c(0, 10, 10, 0, 0), c(0, 0, 10, 10, 0))
+  hole <- cbind(c(4, 6, 6, 4, 4), c(4, 4, 6, 6, 4))
+  x <- sf::st_sfc(sf::st_polygon(list(outer, hole)), crs = 4326)
+
+  out <- fclimate_drop_holes(x)
+
+  expect_s3_class(out, "sfc")
+  expect_equal(sf::st_crs(out), sf::st_crs(4326))
+  expect_length(out[[1]], 1) # exterior ring only
+  expect_equal(planar_area(out), 100)
+})
+
+test_that("fclimate_drop_holes() handles multipolygons and sf input", {
+  outer <- cbind(c(0, 10, 10, 0, 0), c(0, 0, 10, 10, 0))
+  hole <- cbind(c(4, 6, 6, 4, 4), c(4, 4, 6, 6, 4))
+  other <- cbind(c(20, 30, 30, 20, 20), c(0, 0, 10, 10, 0))
+  x <- sf::st_sf(
+    id = 1,
+    geometry = sf::st_sfc(
+      sf::st_multipolygon(list(list(outer, hole), list(other))),
+      crs = 4326
+    )
+  )
+
+  out <- fclimate_drop_holes(x)
+
+  expect_s3_class(out, "sf")
+  expect_equal(out$id, 1) # attributes kept
+  expect_true(all(lengths(out$geometry[[1]]) == 1))
+  expect_equal(planar_area(out), 200)
+})
+
+test_that("fclimate_drop_holes() leaves hole-free geometry unchanged", {
+  box <- sf::st_sfc(
+    sf::st_polygon(list(cbind(c(0, 1, 1, 0, 0), c(0, 0, 1, 1, 0)))),
+    crs = 4326
+  )
+  expect_equal(fclimate_drop_holes(box), box)
+})
+
+test_that("fclimate_resolve_area() has no holes when the region has them", {
+  outer <- cbind(c(0, 10, 10, 0, 0), c(0, 0, 10, 10, 0))
+  hole <- cbind(c(4, 6, 6, 4, 4), c(4, 4, 6, 6, 4))
+  region <- sf::st_sfc(sf::st_polygon(list(outer, hole)), crs = 4326) %>%
+    fclimate_drop_holes()
+  area <- fclimate_resolve_area(
+    drawn_sf = NULL,
+    bounds_sf = make_box(2, 2, 8, 8),
+    regional_poly = region
+  )
+  expect_length(area[[1]], 1)
+  expect_equal(planar_area(area), 36)
+})
+
 test_that("fclimate_name_newline() converts a literal backslash-n", {
   expect_equal(fclimate_name_newline("a\\nb"), "a\nb")
   expect_equal(fclimate_name_newline("a\\nb", " "), "a b")

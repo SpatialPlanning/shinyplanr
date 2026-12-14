@@ -228,6 +228,22 @@ if (regional_method == "bbox") {
   #   sf::st_sf()
 }
 
+# Drop interior rings (holes), e.g. islands inside an EEZ-based polygon. Holes
+# would be masked out of the climate raster below and drawn as nested outlines
+# around the islands in the app. The exterior ring of each polygon is kept. A
+# bbox has no holes, so this does nothing for the "bbox" method.
+regional_poly <- regional_poly %>%
+  sf::st_geometry() %>%
+  purrr::map(function(g) {
+    if (inherits(g, "MULTIPOLYGON")) {
+      sf::st_multipolygon(lapply(g, function(p) p[1]))
+    } else {
+      sf::st_polygon(g[1])
+    }
+  }) %>%
+  sf::st_sfc(crs = sf::st_crs(regional_poly)) %>%
+  sf::st_sf()
+
 # 2. Crop the climate rasters to the regional polygon -------------------------
 # Layer names MUST equal the Dict_Feature.csv nameVariable of the matching
 # type == "Climate" rows (the Climate Information dropdown re-uses the Dict
@@ -350,6 +366,8 @@ message(
 message("Next: open setup/3_setup_app.R and configure the app.")
 
 # Open the next setup script -----------------------------------------------
-if (requireNamespace('rstudioapi', quietly = TRUE) && rstudioapi::isAvailable()) {
+if (
+  requireNamespace('rstudioapi', quietly = TRUE) && rstudioapi::isAvailable()
+) {
   rstudioapi::navigateToFile('setup/3_setup_app.R')
 }
