@@ -233,6 +233,11 @@ if (regional_method == "bbox") {
 # type == "Climate" rows (the Climate Information dropdown re-uses the Dict
 # labels, grouping and justification text).
 # TODO: replace with your own raster loading (one layer per climate variable).
+# The raster must end up in EPSG:4326 (leaflet reprojects it for display).
+# Skip project() if the source is already EPSG:4326/CRS84 (check with
+# terra::crs(x, describe = TRUE)): it then needs no resampling. project()
+# defaults to bilinear, which suits continuous climate metrics; use
+# method = "near" for categorical layers.
 # regional_rast <- terra::rast(file.path(data_path, "Climate", "my_climate.tif")) %>%
 #   terra::crop(terra::vect(regional_poly)) %>%
 #   terra::mask(terra::vect(regional_poly)) %>%
@@ -288,6 +293,17 @@ coast <- sf::st_simplify(
   dTolerance = simplify_tol
 )
 
+# regional_poly is in degrees (EPSG:4326), so it needs a degree-based tolerance.
+# Skipped if the REGIONAL CLIMATE DATA section was not completed.
+if (exists("regional_poly")) {
+  regional_poly <- sf::st_simplify(
+    regional_poly,
+    preserveTopology = TRUE,
+    dTolerance = 0.05
+  ) %>%
+    sf::st_sf()
+}
+
 # =============================================================================
 # FINAL PROCESSING AND SAVE
 # =============================================================================
@@ -334,8 +350,6 @@ message(
 message("Next: open setup/3_setup_app.R and configure the app.")
 
 # Open the next setup script -----------------------------------------------
-if (
-  requireNamespace('rstudioapi', quietly = TRUE) && rstudioapi::isAvailable()
-) {
+if (requireNamespace('rstudioapi', quietly = TRUE) && rstudioapi::isAvailable()) {
   rstudioapi::navigateToFile('setup/3_setup_app.R')
 }

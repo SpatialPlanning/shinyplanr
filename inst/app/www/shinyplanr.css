@@ -862,6 +862,15 @@ div.shiny-table-output {
   text-overflow: clip !important;
 }
 
+/* Climate Information highlight legend: the label is a full sentence, so cap
+   the legend width and let the text wrap instead of stretching the box. */
+.climate-highlight-legend {
+  max-width: 260px;
+}
+.climate-highlight-legend div {
+  white-space: normal;
+}
+
 /* Allow long option labels to wrap inside the open dropdown list */
 .selectize-dropdown-content .option {
   white-space: normal !important;

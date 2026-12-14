@@ -128,23 +128,6 @@ mod_7climate_ui <- function(id, cfg) {
           style = "font-size: 0.8em; color: #555; margin: 6px 0 0 0;"
         )
       ),
-
-      # Top-right panel: layer information sidebar.
-      shiny::absolutePanel(
-        id = ns("infoPanel"),
-        fixed = FALSE,
-        draggable = TRUE,
-        top = "10px",
-        right = "10px",
-        width = "260px",
-        style = paste0(
-          "background-color: rgba(255, 255, 255, 0.92); ",
-          "padding: 10px; border-radius: 5px; ",
-          "max-height: 600px; overflow-y: auto; z-index: 1000; ",
-          "box-shadow: 0 1px 5px rgba(0,0,0,0.4);"
-        ),
-        shiny::uiOutput(ns("infoPanelContent"))
-      )
     )
   )
 }
@@ -321,14 +304,6 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
       # so the raster stays visible beneath.
       proxy <- proxy %>%
         leaflet::addPolygons(
-          data = regional_poly,
-          fill = FALSE,
-          color = "black",
-          weight = 2,
-          dashArray = "6 4",
-          group = "regional_outline"
-        ) %>%
-        leaflet::addPolygons(
           data = bndry_wgs84,
           fill = FALSE,
           color = "black",
@@ -367,73 +342,18 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
             colors = overlay_colour,
             labels = paste0(
               fclimate_slider_label(pct, direction),
-              if (is.null(area)) "" else " (selected area)"
+              if (is.null(area)) {
+                " (black), calculated across the whole region shown."
+              } else {
+                " (black), calculated within the selected area (red outline)."
+              }
             ),
-            opacity = 1
+            opacity = 1,
+            className = "info legend climate-highlight-legend"
           )
       }
 
       fadd_coast_overlay(proxy, coast_overlay_wgs84, options)
-
-      output$infoPanelContent <- shiny::renderUI({
-        if (nrow(layer_info) == 0) {
-          return(NULL)
-        }
-        just <- layer_info$justification[1]
-        units <- if ("units" %in% names(layer_info)) {
-          layer_info$units[1]
-        } else {
-          NA_character_
-        }
-
-        content <- shiny::tagList(
-          shiny::h4(
-            fclimate_name_html(layer_info$nameCommon[1]),
-            style = "margin-top: 0;"
-          ),
-          shiny::p(
-            shiny::strong("Category: "),
-            as.character(layer_info$category[1]),
-            style = "margin-bottom: 4px;"
-          )
-        )
-
-        if (!is.na(units) && nchar(trimws(units)) > 0) {
-          content <- shiny::tagList(
-            content,
-            shiny::p(
-              shiny::strong("Units: "),
-              units,
-              style = "margin-bottom: 4px;"
-            )
-          )
-        }
-
-        content <- shiny::tagList(
-          content,
-          shiny::p(
-            shiny::strong("Highlighted: "),
-            fclimate_slider_label(pct, direction),
-            if (is.null(area)) {
-              " (black), calculated across the whole region shown."
-            } else {
-              " (black), calculated within the selected area (red outline)."
-            },
-            style = "margin-bottom: 4px;"
-          )
-        )
-
-        if (!is.na(just) && nchar(trimws(just)) > 0) {
-          content <- shiny::tagList(
-            content,
-            shiny::hr(style = "margin: 8px 0;"),
-            shiny::h5("Justification", style = "margin-bottom: 4px;"),
-            shiny::p(just, style = "color: #333; font-size: 0.9em;")
-          )
-        }
-
-        content
-      })
     }
 
     # --- Base map (rendered once) --------------------------------------------
