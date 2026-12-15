@@ -425,10 +425,11 @@ fsetup_lock_observers <- function(
 
 #' Set up category lock observers for linked sliders
 #'
-#' For each category in \code{slider_vars}, registers an \code{observeEvent}
-#' on every individual slider in that category.  When a slider moves and the
-#' category lock toggle is \code{TRUE}, all other sliders in the same category
-#' are updated to the same value.
+#' For each category in \code{slider_vars} that has two or more sliders,
+#' registers an \code{observeEvent} on every individual slider in that
+#' category.  When a slider moves and the category lock toggle is \code{TRUE},
+#' all other sliders in the same category are updated to the same value.
+#' Single-feature categories are skipped (they have no lock toggle).
 #'
 #' A reactive cycle guard is applied: before calling
 #' \code{shiny::updateSliderInput()}, the current value of the target slider is
@@ -466,6 +467,13 @@ fsetup_category_lock_observers <- function(
 
   purrr::walk(categories, function(cat) {
     cat_sliders <- dplyr::filter(slider_vars, .data$category == cat)
+
+    # No lock toggle is rendered for single-feature categories (see
+    # fcustom_sliderCategory()), so there is nothing to link.
+    if (nrow(cat_sliders) < 2) {
+      return(invisible(NULL))
+    }
+
     cat_id <- cat_sliders$categoryID[1]
     lock_id <- paste0(lock_prefix, cat_id)
 

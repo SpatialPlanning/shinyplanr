@@ -199,7 +199,8 @@ fcustom_slider <- function(
 #'   replaced with an invisible spacer (used in the two-column Compare layout).
 #'   A lock toggle is still rendered below the spacer when
 #'   \code{labelCategory = FALSE}, using \code{lock_prefix} and
-#'   \code{lock_label}. Default \code{TRUE}.
+#'   \code{lock_label}. Default \code{TRUE}. In both layouts the lock toggle is
+#'   omitted for categories containing only one feature.
 #' @param lock_prefix Character. Prefix for the lock toggle input IDs.
 #'   The full ID is \code{paste0(lock_prefix, categoryID)}, e.g.
 #'   \code{"lock_Habitat"} for the scenario module or
@@ -245,17 +246,24 @@ fcustom_sliderCategory <- function(
 
       lock_id <- paste0(lock_prefix, cat_id)
 
+      # Locking targets is meaningless with a single feature, so the toggle is
+      # only built for categories with two or more sliders (NULL is dropped by
+      # shiny::div()). fsetup_category_lock_observers() applies the same rule.
+      lock_switch <- if (nrow(feats) > 1) {
+        shinyWidgets::materialSwitch(
+          inputId = shiny::NS(namespace = feats$id[1], id = lock_id),
+          label = lock_label,
+          value = FALSE,
+          status = "primary"
+        )
+      }
+
       if (isTRUE(labelCategory)) {
         # Show category label above, lock toggle below
         shinyList[ctg * 2 - 1] <- list(
           shiny::div(
             shiny::h3(paste0(labelNum, ".", ctg, " ", ctgs[ctg])),
-            shinyWidgets::materialSwitch(
-              inputId = shiny::NS(namespace = feats$id[1], id = lock_id),
-              label = lock_label,
-              value = FALSE,
-              status = "primary"
-            )
+            lock_switch
           )
         )
       } else {
@@ -263,12 +271,7 @@ fcustom_sliderCategory <- function(
         shinyList[ctg * 2 - 1] <- list(
           shiny::div(
             shiny::HTML("<h3>&nbsp;</h3>"),
-            shinyWidgets::materialSwitch(
-              inputId = shiny::NS(namespace = feats$id[1], id = lock_id),
-              label = lock_label,
-              value = FALSE,
-              status = "primary"
-            )
+            lock_switch
           )
         )
       }

@@ -548,6 +548,41 @@ test_that("fcustom_sliderCategory() lock_label applies to labelCategory = FALSE 
   expect_match(html_str, "lock2_", fixed = TRUE)
 })
 
+test_that("fcustom_sliderCategory() omits the lock toggle for single-feature categories", {
+  # make_dict_ui(): Habitat has 2 features, Coral has 1.
+  vars <- shinyplanr:::fcreate_vars(
+    id = "mod1",
+    Dict = make_dict_ui(),
+    name_check = "sli_",
+    categoryOut = TRUE
+  )
+
+  for (label_category in c(TRUE, FALSE)) {
+    result <- shinyplanr:::fcustom_sliderCategory(
+      vars,
+      labelNum = 1,
+      byCategory = FALSE,
+      labelCategory = label_category,
+      lock_prefix = "lock_"
+    )
+
+    # Header elements are at odd indices: 1 = Habitat, 3 = Coral.
+    habitat_html <- as.character(result[[1]])
+    coral_html <- as.character(result[[3]])
+
+    expect_match(habitat_html, "sw-material-switch-input", fixed = TRUE)
+    expect_false(grepl("sw-material-switch-input", coral_html, fixed = TRUE))
+  }
+
+  # Column alignment spacer is kept even when the toggle is dropped.
+  spacer <- shinyplanr:::fcustom_sliderCategory(
+    vars,
+    labelNum = 1,
+    labelCategory = FALSE
+  )
+  expect_match(as.character(spacer[[3]]), "&nbsp;", fixed = TRUE)
+})
+
 # ---------------------------------------------------------------------------
 # fcustom_sliderCategory() — byCategory = TRUE (the coverage gap)
 # ---------------------------------------------------------------------------

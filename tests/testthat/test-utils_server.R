@@ -406,8 +406,8 @@ test_that("fsetup_category_lock_observers() registers observers without error fo
 })
 
 test_that("fsetup_category_lock_observers() handles single-slider category without error", {
-  # A category with only one slider should register an observer that is a no-op
-  # (setdiff of id_in from itself is empty, so no updateSliderInput is called)
+  # A category with only one slider has no lock toggle in the UI, so no
+  # observer is registered for it.
   single_cat <- data.frame(
     id_in = "sli_feature_C",
     category = "Reef",
