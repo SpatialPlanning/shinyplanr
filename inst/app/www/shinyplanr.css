@@ -232,8 +232,12 @@ h1, h2, h3, h4, h5, h6 {
   word-wrap: break-word;
 }
 
+/* Shiny's own CSS sets `white-space: nowrap` on .shiny-split-layout, which is
+   inherited by every descendant and stops any text wrapping (overflow-wrap has
+   no effect while nowrap is active). Reset it on the cells. */
 .shiny-split-layout > div {
   min-width: 0;
+  white-space: normal;
   overflow-wrap: break-word;
 }
 
