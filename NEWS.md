@@ -2,6 +2,12 @@
 
 ## Bug fixes
 
+* Long section headings in the Comparison sidebar (e.g. "1.5 Important
+  Shark/Ray Areas") no longer overlap the neighbouring scenario's column.
+  Headings, `splitLayout()` cells and button labels now wrap consistently via
+  shared rules in `shinyplanr.css`. Dropdown boxes keep their single-line
+  ellipsis by design.
+
 * Climate Information tab: after pressing "Recalculate for this area", the red
   outline no longer bends around islands in nested rings. Holes in the regional
   polygon (e.g. islands inside an EEZ-based polygon) were carried into the

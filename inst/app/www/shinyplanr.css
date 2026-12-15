@@ -217,6 +217,30 @@ h6 {
   line-height: var(--line-height-normal) !important;
 }
 
+/* ==========================================================================
+   Text wrapping - headings, split-layout cells and buttons
+   ==========================================================================
+   Long headings and labels wrap instead of overflowing into neighbouring
+   elements. shiny::splitLayout() cells are flex children, which will not
+   shrink below their content width unless min-width is 0; without this a long
+   heading (e.g. "1.5 Important Shark/Ray Areas" in the Comparison sidebar)
+   spills over the other scenario's column.
+   Exception (intentional): the closed selectize box keeps single-line
+   truncation with an ellipsis (see the selectize section below). */
+h1, h2, h3, h4, h5, h6 {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.shiny-split-layout > div {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.btn {
+  white-space: normal;
+}
+
 /* Navbar background colour */
 .navbar,
 .navbar-default,
