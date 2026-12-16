@@ -93,13 +93,22 @@ mod_7climate_ui <- function(id, cfg) {
         ),
         shiny::sliderInput(
           inputId = ns("percentile"),
-          label = fclimate_slider_label(10, direction),
+          label = "Select % climate refugia to highlight",
           min = 0,
           max = 100,
           value = 10,
           step = 1,
           post = "%",
           width = "100%"
+        ),
+        # Explains the grey overlay; replaces the old Leaflet legend so it moves
+        # with the draggable panel. Hidden when the slider is 0 (no overlay).
+        # The swatch matches overlay_colour / overlay_opacity in the server.
+        shiny::div(
+          id = ns("highlight_note"),
+          class = "climate-highlight-note",
+          shiny::span(class = "climate-highlight-swatch"),
+          shiny::textOutput(ns("highlight_text"), inline = TRUE)
         ),
         shiny::hr(style = "margin: 6px 0;"),
         shiny::actionButton(
@@ -233,15 +242,23 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
       ignoreNULL = TRUE
     )
 
-    # Keep the slider label in step with the direction-aware wording.
+    # Grey-overlay note shown in the selector panel (replaces the Leaflet
+    # legend). Uses the debounced pct and the applied area so it matches the map.
+    output$highlight_text <- shiny::renderText({
+      paste0(
+        fclimate_slider_label(local_rv$pct, direction),
+        if (is.null(local_rv$area_sf)) {
+          " (grey), calculated across the whole region shown."
+        } else {
+          " (grey), calculated within the selected area (red outline)."
+        }
+      )
+    })
+
     shiny::observeEvent(
-      input$percentile,
+      local_rv$pct,
       {
-        shiny::updateSliderInput(
-          session,
-          "percentile",
-          label = fclimate_slider_label(input$percentile, direction)
-        )
+        shinyjs::toggle("highlight_note", condition = local_rv$pct > 0)
       },
       ignoreNULL = TRUE
     )
@@ -363,24 +380,6 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
           sel
         }
       )
-
-      if (pct > 0) {
-        proxy <- proxy %>%
-          leaflet::addLegend(
-            position = "bottomleft",
-            colors = overlay_colour,
-            labels = paste0(
-              fclimate_slider_label(pct, direction),
-              if (is.null(area)) {
-                " (grey), calculated across the whole region shown."
-              } else {
-                " (grey), calculated within the selected area (red outline)."
-              }
-            ),
-            opacity = overlay_opacity,
-            className = "info legend climate-highlight-legend"
-          )
-      }
 
       fadd_coast_overlay(proxy, coast_overlay_wgs84, options)
     }

@@ -939,7 +939,7 @@ fmoo_settings_tab_ui <- function(id, Dict, options, N) {
     ),
     shiny::p(
       "Problems are solved in priority order: priority 1 is solved first. ",
-      "The result shown is the solution to the lowest-priority (last solved) problem."
+      "The result shown is the solution to the last solved problem."
     ),
     shiny::h3("Problems and priorities"),
     purrr::map(

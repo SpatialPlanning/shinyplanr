@@ -51,8 +51,14 @@ test_that("fclimate_percentile_mask() keeps all cells of a constant raster", {
 })
 
 test_that("fclimate_slider_label() adapts to direction", {
-  expect_equal(fclimate_slider_label(10, -1), "Lowest 10% of values")
-  expect_equal(fclimate_slider_label(25, 1), "Highest 25% of values")
+  expect_equal(
+    fclimate_slider_label(10, -1),
+    "Lowest 10% of climate refugia areas"
+  )
+  expect_equal(
+    fclimate_slider_label(25, 1),
+    "Highest 25% of climate refugia areas"
+  )
 })
 
 # --- area-restricted percentile ---------------------------------------------

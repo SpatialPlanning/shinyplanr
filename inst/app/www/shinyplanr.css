@@ -890,13 +890,24 @@ div.shiny-table-output {
   text-overflow: clip !important;
 }
 
-/* Climate Information highlight legend: the label is a full sentence, so cap
-   the legend width and let the text wrap instead of stretching the box. */
-.climate-highlight-legend {
-  max-width: 260px;
+/* Climate Information grey-overlay note, shown inside the draggable selector
+   panel. The swatch matches overlay_colour (#808080) / overlay_opacity (0.5)
+   in mod_7climate.R. */
+.climate-highlight-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.85em;
+  color: #333;
+  margin-top: 4px;
 }
-.climate-highlight-legend div {
-  white-space: normal;
+.climate-highlight-swatch {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  background-color: rgba(128, 128, 128, 0.5);
+  border: 1px solid rgba(128, 128, 128, 0.8);
 }
 
 /* Allow long option labels to wrap inside the open dropdown list */

@@ -302,7 +302,11 @@ fclimate_area_to_raster_crs <- function(area_sf, antimeridian = FALSE) {
 #'
 #' @noRd
 fclimate_slider_label <- function(pct, direction) {
-  paste0(if (direction >= 0) "Highest " else "Lowest ", pct, "% of values")
+  paste0(
+    if (direction >= 0) "Highest " else "Lowest ",
+    pct,
+    "% of climate refugia areas"
+  )
 }
 
 

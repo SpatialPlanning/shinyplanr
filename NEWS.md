@@ -18,6 +18,11 @@
   marker at the centre of the planning area keeps the study location visible
   when the map is zoomed right out.
 
+* Climate Information tab: the grey "lowest/highest x% ..." explanation is now
+  part of the draggable selector panel, directly under the slider, instead of a
+  separate legend at the bottom of the map. The slider is now labelled "Select %
+  climate refugia to highlight".
+
 * Fixed several display issues in the Comparison module's new "Explore" tab:
   a duplicate zoom control (one top-left, one bottom-left) is now a single
   control at bottom-left; the legend now sits at bottom-left next to the
