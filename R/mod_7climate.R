@@ -113,7 +113,7 @@ mod_7climate_ui <- function(id, cfg) {
         shiny::hr(style = "margin: 6px 0;"),
         shiny::actionButton(
           inputId = ns("recalc"),
-          label = "Recalculate for this area",
+          label = "Recalculate for screen zoom",
           icon = shiny::icon("refresh"),
           class = "btn-primary btn-sm",
           width = "100%"
@@ -248,7 +248,7 @@ mod_7climate_server <- function(id, cfg, tab_visible) {
       paste0(
         fclimate_slider_label(local_rv$pct, direction),
         if (is.null(local_rv$area_sf)) {
-          " (grey), calculated across the whole region shown."
+          " (grey), calculated across the region shown."
         } else {
           " (grey), calculated within the selected area (red outline)."
         }
